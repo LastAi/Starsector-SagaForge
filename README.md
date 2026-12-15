@@ -39,6 +39,16 @@ checked in game ([docs/INGAME-CHECKS.md](docs/INGAME-CHECKS.md)). Changes:
 recipes for the basics, with screenshots. For offline reading, open `User Guide/guide.html`, or
 download `SagaForge-UserGuide-<version>.zip` from Releases.
 
+**Guides for AI assistants** (for example a Claude Code session), in `docs/`:
+
+- **New mod from scratch:** [docs/AI-NEW-MOD.md](docs/AI-NEW-MOD.md). See
+  [Building a new mod with an AI assistant](#building-a-new-mod-with-an-ai-assistant).
+- **Converting an existing mod:** [docs/AI-CONVERSION.md](docs/AI-CONVERSION.md). See
+  [Bringing an existing mod into Saga Forge](#bringing-an-existing-mod-into-saga-forge).
+
+Point the assistant at the guide and the folder it should work in. Both guides assume the dev
+environment holds Starsector, SagaLib and Saga Forge.
+
 ## Running it
 
 - Windows, ready-made: download `saga-forge-<version>-win-x64.zip` from Releases, unzip it
@@ -135,12 +145,22 @@ tokens with its texts in `data/sagaforge/text.json` (**Translatable texts** in t
 on by default; needs SagaLib 1.2). Languages with other letters (Chinese, Japanese, Korean,
 Cyrillic) also need a font mod.
 
+## Building a new mod with an AI assistant
+
+[docs/AI-NEW-MOD.md](docs/AI-NEW-MOD.md) is a guide for an AI assistant (for example a Claude Code
+session) that makes a new mod from scratch with Saga Forge and SagaLib: the plan files it writes,
+every feature of the tabs and of SagaLib with what it does in game, how to wire each part so it shows
+in its Saga Forge tab (images in the folders the Images tab lists, plugins described, flags set by nodes),
+and how to build a plugin jar Saga Forge picks up. It assumes the dev environment has Starsector,
+SagaLib and Saga Forge.
+
 ## Bringing an existing mod into Saga Forge
 
 [docs/AI-CONVERSION.md](docs/AI-CONVERSION.md) is a guide for an AI assistant (for example a
 Claude Code session) that converts an existing mod (its Java code and hand-written data) into
 Saga Forge's plans, on a copy of the mod, keeping the ids saves depend on, and lists what has to
-stay in code. Only for mods you made or may change.
+stay in code. It builds on AI-NEW-MOD.md, so the assistant reads that one first. Only for mods you
+made or may change.
 
 ## The example mod
 

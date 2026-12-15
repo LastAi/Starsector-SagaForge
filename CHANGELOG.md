@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- **New: [docs/AI-NEW-MOD.md](docs/AI-NEW-MOD.md)**, a guide for an AI assistant that builds a new mod
+  from scratch with Saga Forge and SagaLib: the assumptions (Starsector, SagaLib and Saga Forge in the
+  dev environment), the plan files and three ways to write them, every tab's and SagaLib's features
+  with what each does in game, wiring each part so it shows in its tab (images in the folders the
+  Images tab lists, illustrations registered, described plugins, flags set by nodes), building a plugin jar Saga Forge picks up, and a
+  checklist before handing the mod over. Linked from the README and the user guide.
+- **Updated: docs/AI-CONVERSION.md** follows the new guide: it relies on AI-NEW-MOD.md for the
+  environment, the rules, the features and the checks; lists the newer plan files (visuals, menus,
+  originals, plugins, bounties, Nexerelin, research, node groups); maps more of an existing mod
+  (images and registered illustrations, other mods' framework files, custom dialog pictures and
+  screens, its own rule commands as described plugins, fights and hails); keeps setting, achievement,
+  bounty and tech ids and image paths; and ends with the visibility checklist. Images are assumed to be
+  the user's (no credits to write).
+
+- **Fixed (found building Sector Hold'em, #107):** a mod with large originals (card decks of 50–80
+  crops) hung for seconds when opened and took minutes to plan its Export: every `crop:` reference
+  worked out every original's suggested grouping again. The suggestion is now remembered while an
+  original is unchanged, the greedy grouping lays out each group once, and Export works out the files
+  once for all references (a deck mod: checks 2.6 s → 0.35 s, the Export plan 231 s → 0.1 s).
+
+- **Fixed (found building Sector Hold'em, #107):** a Link › Node to a node whose only way in was the
+  Start (a Trigger start such as OpenCommLink) or a single option jumped with `FireBest <quest>_<node>`,
+  but that node's rule used the start's trigger (or `DialogOptionSelected`), so the jump did nothing in
+  game and Problems didn't warn. Such a node now gets its own trigger, and the start jumps to it.
+
 ## 1.4.0 (2026-12-14)
 
 For Starsector **0.98a and 0.98.5a**, with **SagaLib 1.5.0**: visuals (named, layered pictures for

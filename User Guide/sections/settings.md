@@ -177,6 +177,11 @@ Then enable the mod in the game's launcher as usual. A mod made with Saga Forge 
 You now have an empty mod with a `mod_info.json`. Add content on the other tabs, then
 [export it](export.md#export-the-mod) to get the game files.
 
+To have an AI assistant build a new mod for you, there is a guide written for it:
+[AI-NEW-MOD.md](https://github.com/LastAi/Starsector-SagaForge/blob/main/docs/AI-NEW-MOD.md). It
+builds the mod as Saga Forge's own plans, so every part shows on its tab and you can open and change it
+here.
+
 ### Open an existing mod
 
 1. Make sure the mod's folder is in your mods folder (see
