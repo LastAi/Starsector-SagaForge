@@ -22,6 +22,8 @@
   import EncountersPage from './pages/EncountersPage.svelte'
   import FleetsPage from './pages/FleetsPage.svelte'
   import ImagesPage from './pages/ImagesPage.svelte'
+  import VisualsPage from './pages/VisualsPage.svelte'
+  import MenusPage from './pages/MenusPage.svelte'
   import DialogPage from './pages/DialogPage.svelte'
   import ProblemsPage from './pages/ProblemsPage.svelte'
   import TranslationPage from './pages/TranslationPage.svelte'
@@ -124,7 +126,7 @@
 
   const PAGE_COMPONENTS: Record<PageId, typeof SagaPage> = {
     saga: SagaPage, factions: FactionsPage, people: PeoplePage, items: ItemsPage, quests: QuestsPage,
-    locations: LocationsPage, encounters: EncountersPage, fleets: FleetsPage, images: ImagesPage, dialog: DialogPage, problems: ProblemsPage,
+    locations: LocationsPage, encounters: EncountersPage, fleets: FleetsPage, images: ImagesPage, visuals: VisualsPage, menus: MenusPage, dialog: DialogPage, problems: ProblemsPage,
     translation: TranslationPage
   }
   // R31: a translation mod has one page, its translation
@@ -150,7 +152,7 @@
       if (PAGES.some((p) => p.id === want)) app.go(want, arg ? arg.replace(/~/g, ':') : null)
       // dialogs of the shell itself
       if (app.smokeModal === 'newmod') showNewMod = true
-      if (app.smokeModal === 'export' && project.m) showExport = true
+      if ((app.smokeModal === 'export' || app.smokeModal === 'export=done') && project.m) showExport = true
       if (app.smokeModal === 'settings') showSettings = true
       if (app.smokeModal?.startsWith('pick=')) setTimeout(() => chooseImages(app.smokeModal!.slice(5) as ImageKindId, { multi: true }), 300)
       setTimeout(() => window.api.smokeReady({ page: app.page, sources: app.index?.sources.length, factions: app.index?.factions.length, mod: project.loaded?.modInfo.id ?? null }), 4500)

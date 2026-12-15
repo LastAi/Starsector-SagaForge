@@ -32,8 +32,12 @@ import { nexConfigured } from '../nexconfig'
 import { skipRuntime, usesQuestSkip } from '../questskip'
 import { usesAchievements } from '../achievements'
 import { usesResearchCommands } from '../research'
-import { usesPlugins } from '../plugins'
+import { SHARED_PLUGINS_FILE, sharedPluginsJson, usesPlugins } from '../plugins'
 import { storedName, usesOneNameFirstName } from '../personname'
+import { hasVisuals, visualsFile, visualsRuntime } from '../visuals'
+import { activeMenus, menuFile, menuRuntime } from '../menus'
+import { cropResolver } from '../optimize'
+import { sizedOriginals } from '../cropuses'
 
 /** #64: what runtimeFiles needs for versions (export/index.ts versionContext + the compiler). */
 export interface RuntimeVersions {
@@ -57,6 +61,16 @@ function stamp(obj: Record<string, unknown>): string {
   const body = JSON.stringify(obj, null, 2)
   const hash = blockHash(body)
   return JSON.stringify({ _sagaforge: { generated: 'by Saga Forge; edits are overwritten on export', hash }, ...obj }, null, 2) + '\n'
+}
+
+/**
+ * Shared plugins (2026-12-14): the mod's plugin descriptions for other mods' editors, written with or
+ * without other SagaLib content. Neither the game nor SagaLib reads it (no content.csv row).
+ */
+export function sharedPluginsFile(m: Pick<ModModel, 'plugins'>, mod: string): RuntimeFile | null {
+  const defs = (m.plugins ?? []).filter((d) => d.className.trim())
+  if (!defs.length) return null
+  return { path: SHARED_PLUGINS_FILE, type: 'plugins', id: `${mod}_plugins`, text: stamp(sharedPluginsJson(defs, mod)), summary: `${defs.length} plugin description${defs.length === 1 ? '' : 's'} (for mods that use its plugins; the game doesn't read it)` }
 }
 
 /**
@@ -190,15 +204,44 @@ export function runtimeFiles(m: ModModel, loaded: ProjectState, compiled: Record
     if (vr) text = textVersions(m, vr, text)
     out.push({ path: 'data/sagaforge/text.json', type: 'strings', id: `${mod}_text`, text: stamp(text), summary: `texts of ${n} dialog rule${n === 1 ? '' : 's'}, names and descriptions (translatable)` })
   }
+  // #97 (SagaLib 1.5): the mod's visuals, one file
+  // crops (crop:<original>/<crop>) are written as SagaLib views of the files Export builds
+  // #99: the quests' card sets (SF_Cards) go into the same file, as its `cards`
+  const cardSets = Object.values(compiled).flatMap((c) => c.cardSets ?? [])
+  if (hasVisuals(m) || cardSets.length) {
+    const vj = visualsRuntime(m, cropResolver(sizedOriginals(m), m.optimized, loaded.originalFiles ?? {}), (id) => g(`visual:${id}`))
+    if (cardSets.length) vj.cards = cardSets
+    const n = (vj.visuals as unknown[]).length
+    out.push({ path: visualsFile(mod), type: 'visuals', id: `${mod}_visuals`, text: stamp(vj), summary: [`${n} visual${n === 1 ? '' : 's'}`, ...(cardSets.length ? [`${cardSets.length} card set${cardSets.length === 1 ? '' : 's'}`] : [])].join(', ') + ' (SagaLib 1.5)' })
+  }
+  // #100 (SagaLib 1.5): the mod's menus, a file each (a translatable mod writes every button text, for the translator)
+  { const res = cropResolver(sizedOriginals(m), m.optimized, loaded.originalFiles ?? {}); const all = m.project.options?.translatable !== false
+    for (const x of activeMenus(m)) out.push({ path: menuFile(x.id), type: 'menu', id: x.id, text: stamp(menuRuntime(x, res, all, kindOf)), summary: `${x.type} menu "${x.title || x.id}" (${x.type === 'exchange' ? `${x.offers.length} offer${x.offers.length === 1 ? '' : 's'}` : `${x.pages.length} page${x.pages.length === 1 ? '' : 's'}`}; SagaLib 1.5)` }) }
   if (m.testProfiles.length) out.push({ path: 'data/sagaforge/dev/test_profiles.json', type: 'profiles', id: `${mod}_profiles`, text: stamp({ format: RUNTIME_FORMAT, profiles: m.testProfiles }), summary: `${m.testProfiles.length} test profile${m.testProfiles.length === 1 ? '' : 's'} (dev mode only)` })
 
   // #60 (SagaLib 1.3): the mod's list of other mods
   { const mf = modsRuntimeFile(m, loaded); if (mf) out.push(mf) }
   // content.csv: SagaLib's merged index of every Saga Forge mod's files
   const eol = loaded.files[CONTENT_CSV]?.text.includes('\r\n') ? '\r\n' : '\n'
-  const rows = out.map((f) => `${f.id},${f.type},${f.path},${mod}`)
+  // the game merges content.csv by its id column: a repeated id loses the earlier row (in game, Heliopolis
+  // 2026-12-01: the system hel_persea replaced the quest hel_persea, "unknown quest"). SagaLib reads each
+  // item's id from its JSON; the row id only names the row (and prefixes translation keys), so a
+  // repeat is made unique with its type: hel_persea, hel_persea.system
+  const rows: string[] = []
+  const used = new Set<string>()
+  const row = (id: string, type: string, path: string, owner: string) => {
+    let u = id
+    if (used.has(u)) { u = `${id}.${type}`; for (let k = 2; used.has(u); k++) u = `${id}.${type}${k}` }
+    used.add(u)
+    rows.push(`${u},${type},${path},${owner}`)
+  }
+  for (const f of out) row(f.id, f.type, f.path, mod)
+  const written = new Set(out.map((f) => f.path))
   // #62 (SagaLib 1.3): the mod's LunaSettings.csv (written by the export beside these): SagaLib sets its values as $global.<id>
-  if (valueSettings(m).length) rows.push(`${mod}_settings,settings,${LUNA_SETTINGS_CSV},${mod}`)
+  if (valueSettings(m).length) { row(`${mod}_settings`, 'settings', LUNA_SETTINGS_CSV, mod); written.add(LUNA_SETTINGS_CSV) }
+  // #97: rows of files written by hand (no Saga Forge header) are kept, e.g. visuals or menus Saga Forge doesn't make yet
+  // (LunaSettings.csv isn't JSON, so it looked hand-written: its row was listed twice)
+  for (const r of handContentRows(loaded, written, mod)) { const [id, type, path, owner] = r.split(','); row(id, type, path, owner) }
   out.push({ path: CONTENT_CSV, type: 'index', id: 'content', text: ['id,type,path,mod', ...rows].join(eol) + eol, summary: `index of ${rows.length} SagaLib file${rows.length === 1 ? '' : 's'}` })
 
   // person_missions.csv / bar_events.csv: how vanilla offers the quests
@@ -440,6 +483,27 @@ export function factionsRuntimeJson(m: ModModel, eff: Map<string, ItemConds>): R
 
 /** #63: the mod's factions with a Nexerelin config and starting relations (factions.json "nexerelin"). */
 export const nexConfiguredWithRelations = (m: ModModel): string[] => nexConfigured(m).filter((id) => Object.keys(m.factionsRuntime.relations[id] ?? {}).length > 0)
+
+/** A file Saga Forge wrote (its _sagaforge header), as opposed to one written by hand. */
+export const isGenerated = (text: string | undefined): boolean => !!text && /^\s*\{\s*"_sagaforge"/.test(text)
+
+/**
+ * #97: content.csv rows of the mod's hand-written SagaLib files (EditorScratchpadMod's #96 demo: its
+ * visuals and menus): kept on export while their file is in the mod and has no Saga Forge header.
+ */
+export function handContentRows(loaded: ProjectState, written: Set<string>, mod: string): string[] {
+  const old = loaded.files[CONTENT_CSV]?.text
+  if (!old) return []
+  const out: string[] = []
+  for (const r of parseCsvRecords(old).slice(1)) {
+    const [id, type, path, owner] = r.fields.map((f) => f.trim())
+    if (!id || !path || written.has(path) || (owner && owner !== mod)) continue
+    const f = loaded.files[path]?.text
+    if (f == null || isGenerated(f)) continue
+    out.push(`${id},${type},${path},${owner || mod}`)
+  }
+  return out
+}
 
 /** #60: data/sagaforge/mods.json for SagaLib 1.3 (only when the mod lists other mods). */
 export function modsRuntimeFile(m: ModModel, loaded: ProjectState): RuntimeFile | null {

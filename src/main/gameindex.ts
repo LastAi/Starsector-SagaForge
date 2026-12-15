@@ -20,6 +20,8 @@ import { parseSystemsJava } from '../shared/javasystems'
 import type { RuleRow } from '../shared/rules/types'
 import type { ConditionInfo, VariantInfo, GraphicIconInfo, IndustryInfo, SalvageGenInfo, SkillInfo, TypeDescInfo, Origin, PlaceInfo, ResearchTechInfo, SagaQuestInfo, SectorSnapshot, SnapshotInfo } from '../shared/api'
 import { idPrefix, mergeSnapshot } from '../shared/snapshot'
+import { readSharedPlugins, SHARED_PLUGINS_FILE, type SharedPluginDef } from '../shared/plugins'
+import type { ImageSetDef, VisualDef } from '../shared/visuals'
 
 export const detectInstall = _detect
 
@@ -97,6 +99,8 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
   const submarkets = new Map<string, NamedEntry>()
   const hulls = new Map<string, HullInfo>()
   const wings = new Map<string, NamedEntry>()
+  /** A wing's fighter variant (wing_data.csv has no name: the game names a wing after its fighter's hull). */
+  const wingVariant = new Map<string, string>()
   const weapons = new Map<string, NamedEntry>()
   const hullmods = new Map<string, NamedEntry>()
   const illustrations = new Map<string, IllustrationInfo>()
@@ -131,6 +135,10 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
   const sagaQuests = new Map<string, SagaQuestInfo>()
   const sagaEncounters = new Map<string, NamedEntry>()
   const sagaPools = new Map<string, NamedEntry>()
+  // shared plugins (2026-12-14): other Saga Forge mods' plugin descriptions, visuals and image sets
+  const sagaPlugins: SharedPluginDef[] = []
+  const sagaVisuals: { def: VisualDef; from: string; fromName: string }[] = []
+  const sagaImageSets: (ImageSetDef & { from: string; fromName: string })[] = []
   // #77: AoTD Vaults of Knowledge techs and faction stances (merged spreadsheets, key id / factionId)
   const researchTechs = new Map<string, ResearchTechInfo>()
   const researchFactions = new Map<string, NamedEntry & { stance: string }>()
@@ -305,6 +313,7 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
     }
     await named('data/campaign/submarkets.csv', submarkets)
     await named('data/hulls/wing_data.csv', wings, 'id')
+    for (const r of await csvRows(src, 'data/hulls/wing_data.csv')) { const id = (r.id ?? '').trim(), v = (r.variant ?? '').trim(); if (id && v && !id.startsWith('#')) wingVariant.set(id, v) }
     await named('data/weapons/weapon_data.csv', weapons)
     await named('data/hullmods/hull_mods.csv', hullmods)
 
@@ -329,14 +338,15 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
         if (!id) continue
         const base = hulls.get(get('baseHullId'))
         const nm = /["']?hullName["']?\s*:\s*"([^"]*)"/.exec(t)?.[1]
-        put(hulls, { id, name: nm || base?.name || id, hullSize: base?.hullSize ?? '', designation: base?.designation ?? '', tech: base?.tech ?? '', hints: base?.hints ?? '', isSkin: true, ...own }, true)
+        put(hulls, { id, name: nm || base?.name || id, hullSize: base?.hullSize ?? '', designation: base?.designation ?? '', tech: base?.tech ?? '', hints: base?.hints ?? '', isSkin: true, sprite: get('spriteName') || base?.sprite || undefined, ...own }, true)
       } else {
         const id = get('hullId')
         if (!id) continue
         const h = hulls.get(id)
         const size = get('hullSize')
-        if (h) h.hullSize = size
-        else put(hulls, { id, name: /["']?hullName["']?\s*:\s*"([^"]*)"/.exec(t)?.[1] || id, hullSize: size, designation: '', tech: '', hints: '', isSkin: false, ...own }, true)
+        const sprite = get('spriteName') || undefined
+        if (h) { h.hullSize = size; h.sprite = sprite }
+        else put(hulls, { id, name: /["']?hullName["']?\s*:\s*"([^"]*)"/.exec(t)?.[1] || id, hullSize: size, designation: '', tech: '', hints: '', isSkin: false, sprite, ...own }, true)
       }
     }
 
@@ -472,8 +482,24 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
     // ---- #64: other Saga Forge mods' systems, markets, places, quests, encounters and pools (the files their content.csv lists)
     const isActiveSrc = !!opts.activeModDir && src.writable && src.writeDir === opts.activeModDir
     if (!src.isCore && !isActiveSrc) {
+      // shared plugins: the plugins the mod describes (Export writes them; no content.csv row)
+      const pj = await json(src, SHARED_PLUGINS_FILE)
+      if (pj) for (const d of readSharedPlugins(pj, S, src.name || S)) if (!sagaPlugins.some((x) => x.className === d.className)) sagaPlugins.push(d)
       for (const row of await csvRows(src, 'data/config/sagaforge/content.csv')) {
         const type = (row.type ?? '').trim(), rel = (row.path ?? '').trim()
+        // shared plugins: the mod's visuals and image sets (another mod nests them or shows their images)
+        if (type === 'visuals' && rel) {
+          const vf = await json(src, rel)
+          for (const v of Array.isArray(vf?.visuals) ? vf.visuals : []) {
+            const o = v as Record<string, unknown>
+            if (typeof o?.id === 'string' && o.id && !sagaVisuals.some((x) => x.def.id === o.id)) sagaVisuals.push({ def: o as unknown as VisualDef, from: S, fromName: src.name || S })
+          }
+          for (const st of Array.isArray(vf?.imageSets) ? vf.imageSets : []) {
+            const o = st as Record<string, unknown>
+            if (typeof o?.id === 'string' && o.id && o.images && typeof o.images === 'object' && !sagaImageSets.some((x) => x.id === o.id)) sagaImageSets.push({ id: o.id, images: o.images as Record<string, string>, from: S, fromName: src.name || S })
+          }
+          continue
+        }
         if (!rel || !['system', 'quest', 'encounter', 'pool'].includes(type)) continue
         const v = await json(src, rel)
         if (!v) continue
@@ -611,6 +637,14 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
     return out
   }
 
+  // a wing is named after its fighter's hull (FighterWingSpecAPI.getWingName)
+  for (const [id, w] of wings) {
+    if (w.name !== id) continue
+    const hull = variants.get(wingVariant.get(id) ?? '')?.hull
+    const hn = hull ? hulls.get(hull)?.name : undefined
+    if (hn) wings.set(id, { ...w, name: hn })
+  }
+
   const index: GameIndex = {
     install, modsMode: opts.mode, workspaceDir: opts.workspaceDir, modsRoot, activeSourceId: active?.id ?? null, sources,
     factions: sortByName(factions), people: sortByName(people), markets: sortByName(markets), systems: sortByName(systems),
@@ -620,7 +654,7 @@ export async function buildIndex(install: ValidInstall, opts: IndexOptions): Pro
     procgen: procgenData(procStars, [...procRows.values()]), codeSystems,
     sectorSize: [Number(settings.sectorWidth) || 164000, Number(settings.sectorHeight) || 104000],
     dropGroups, shipRoles, salvageGen: [...salvageGen.values()], skills: [...skills.values()].sort((a, b) => a.name.localeCompare(b.name)), typeDescs: [...typeDescs.values()], graphicsIcons: [...graphicsIcons.values()].sort((a, b) => a.id.localeCompare(b.id)),
-    places: [...places.values()].sort((a, b) => a.name.localeCompare(b.name)), sagaQuests: sortByName2([...sagaQuests.values()]), sagaEncounters: sortByName(sagaEncounters), sagaPools: sortByName(sagaPools), snapshot,
+    places: [...places.values()].sort((a, b) => a.name.localeCompare(b.name)), sagaQuests: sortByName2([...sagaQuests.values()]), sagaEncounters: sortByName(sagaEncounters), sagaPools: sortByName(sagaPools), sagaPlugins, sagaVisuals, sagaImageSets, snapshot,
     researchTechs: [...researchTechs.values()].sort((a, b) => a.modId.localeCompare(b.modId) || a.tier - b.tier || a.name.localeCompare(b.name)), researchFactions: sortByName(researchFactions), researchIcons: [...researchIcons].sort(),
     sounds: [...sounds].sort(), music: [...music].sort(), ruleCounts, ruleFiles, ui, problems,
     nameCategories: [...nameCats.values()].sort((a, b) => a.id.localeCompare(b.id)),

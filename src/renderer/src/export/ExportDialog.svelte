@@ -15,11 +15,17 @@
   import type { ReleaseDetails } from '../../../shared/model'
   import type { PackResult } from '../../../shared/api'
   import { bountyIdsOf } from '../../../shared/bounties'
+  import { imageExportPlan, layoutText, type ImageExportPlan } from '../../../shared/originals'
+  import { allBuildJobs } from '../../../shared/optimize'
+  import { sizedOriginals } from '../../../shared/cropuses'
+  import { texture } from '../../../shared/visualsizes'
 
   interface Props { onClose: () => void }
   let { onClose }: Props = $props()
 
   let plan = $state.raw<ExportPlan | null>(null)
+  /** Images plan: the files built from originals (graphics/sagaforge): built, up to date, removed, blocked by a hand-made file. */
+  let images = $state.raw<ImageExportPlan | null>(null)
   let busy = $state(false)
   let error = $state<string | null>(null)
   let addDependency = $state(true)
@@ -28,7 +34,8 @@
   let overwrite = $state<string[]>([])
   let detach = $state<string[]>([])
   let diffFor = $state<string | null>(null)
-  let done = $state<string[] | null>(null)
+  // screenshot mode "export=done": the after-export view with the pack options, without writing anything
+  let done = $state<string[] | null>(app.smokeModal === 'export=done' ? [] : null)
   /** The version written to mod_info.json (Export changes it when edited here). */
   let modVersion = $state(project.loaded?.modInfo.version ?? '')
   // R9, R10: to-dos that hold back a release, and what Export leaves out
@@ -45,6 +52,7 @@
       // #47 §6: mod_info.json's gameVersion follows the target install
       const opts: ExportOptions = { dialogOnly, addDependency, addRequired, overwrite, detach, version: modVersion, gameVersion: app.index?.install.gameVersion ?? undefined }
       plan = planExport($state.snapshot(m) as typeof m, project.loaded!, app.index!, rules, opts)
+      images = dialogOnly ? null : imageExportPlan(allBuildJobs(sizedOriginals($state.snapshot(m) as typeof m), $state.snapshot(m.optimized) as typeof m.optimized, project.loaded!.originalFiles ?? {}), await window.api.listBuiltImages())
     } catch (e) { error = cleanError(e) }
   }
 
@@ -76,7 +84,16 @@
       await compute(dialogOnly)
       if (!plan) return
       if (plan.handEdited.some((h) => !overwrite.includes(`${h.path}|${h.key}`) && !detach.includes(`${h.path}|${h.key}`))) { error = 'Some owned blocks were edited by hand: choose Overwrite or Detach for each first.'; return }
-      const r = await window.api.writeFiles({ writes: $state.snapshot(plan.writes), backup: true })
+      // images plan: the batch files are built now (from the saved originals) and written with the rest
+      const copies: { to: string; bytes?: Uint8Array; replace?: boolean; remove?: boolean }[] = []
+      if (images && !dialogOnly) {
+        const built = images.build.length ? await window.api.buildImages($state.snapshot(images.build)) : []
+        const failed = built.filter((b) => !b.bytes)
+        if (failed.length) { error = `These images couldn't be built, so nothing was written: ${failed.map((f) => `${f.path} (${f.error})`).join('; ')}`; return }
+        for (const b of built) copies.push({ to: b.path, bytes: b.bytes, replace: true })
+        for (const p of images.remove) copies.push({ to: p, remove: true })
+      }
+      const r = await window.api.writeFiles({ writes: $state.snapshot(plan.writes), backup: true, copies })
       if (r.conflicts.length) { error = `Changed outside Saga Forge since they were read (nothing was written): ${r.conflicts.join(', ')}. Reload the mod and export again.`; return }
       done = r.written
       if (modVersion.trim()) releaseVersion = modVersion.trim()
@@ -164,8 +181,8 @@
             {#if lastRel}<span class="muted small">last release: {lastRel.version} ({lastRel.date})</span>{/if}</span>
         </Field>
       </div>
-      <label class="dep"><input type="checkbox" bind:checked={pack} /> Also pack <b class="mono">{releaseName(project.loaded!.modInfo, releaseVersion.trim() || '?')}.zip</b> into the releases folder</label>
-      {#if pack}<label class="dep sub"><input type="checkbox" checked={!!project.m?.project.packOriginals} onchange={(e) => { const v = e.currentTarget.checked; project.change((mm) => { mm.project.packOriginals = v || undefined }) }} /> with the original images (<span class="mono">sagaforge/originals/</span>: your source images, which the game doesn't use; for players who want to edit the art)</label>{/if}
+      <label class="dep"><input type="checkbox" bind:checked={pack} /> <span>Also pack <b class="mono">{releaseName(project.loaded!.modInfo, releaseVersion.trim() || '?')}.zip</b> into the releases folder</span></label>
+      {#if pack}<label class="dep sub"><input type="checkbox" checked={!!project.m?.project.packOriginals} onchange={(e) => { const v = e.currentTarget.checked; project.change((mm) => { mm.project.packOriginals = v || undefined }) }} /> <span>with the original images (<span class="mono">sagaforge/originals/</span>: your source images, which the game doesn't use; for players who want to edit the art)</span></label>{/if}
       <div class="muted small">The zip holds one folder, ready to unzip into <span class="mono">Starsector/mods</span>, without <span class="mono">sagaforge/</span> (your plans{project.m?.project.packOriginals ? '' : ' and original images'}) and the test profiles. Releases folder: <span class="mono">{app.settings.releasesDir}</span> (Settings).</div>
       {#if packed && !('exists' in packed)}
         <div class="good small packed">Packed {packed.files} file{packed.files === 1 ? '' : 's'} into <span class="mono">{packed.zip}</span>{packed.leftOut.length ? ` (left out: ${packed.leftOut.length}, ${[...new Set(packed.leftOut.map((x) => x.why))].join(', ')})` : ''}.
@@ -232,6 +249,12 @@
           <span class="muted">{f.summary}{f.handRows ? ` · ${f.handRows} hand-written row${f.handRows === 1 ? '' : 's'} left as they are` : ''}</span>
         </div>
       {:else}<div class="muted">Nothing to export yet.</div>{/each}
+      {#if images}
+        {#each images.build as j (j.path)}<div class="f"><span class="tag new">build</span><span class="path">{j.path}</span><span class="muted">{j.parts.some((p) => p.original && p.original !== j.original) ? 'packed from several originals (optimized)' : `built from ${j.original.replace(/^.*\//, '')}`}: {layoutText({ w: j.w, h: j.h, tex: texture(j.w, j.h) })}</span></div>{/each}
+        {#each images.same as j (j.path)}<div class="f"><span class="tag same">same</span><span class="path">{j.path}</span><span class="muted">up to date</span></div>{/each}
+        {#each images.remove as p (p)}<div class="f"><span class="tag removed">removed</span><span class="path">{p}</span><span class="muted">built earlier, no longer wanted (kept in sagaforge/backups)</span></div>{/each}
+        {#each images.blocked as p (p)}<div class="f"><span class="tag removed">kept</span><span class="path">{p}</span><span class="muted">a file made by hand is there, so this image isn't built: rename the crop, or move that file</span></div>{/each}
+      {/if}
     </div>
     {#each plan.handEdited as h (h.path + h.key)}
       {@const k = `${h.path}|${h.key}`}
@@ -254,14 +277,14 @@
       </label>
     {/if}
     {#if plan.requiredMissing.length}
-      <label class="dep"><input type="checkbox" bind:checked={addRequired} onchange={() => compute()} /> Add the required mods <b>{plan.requiredMissing.map((r) => r.name + (r.minVersion ? ' ' + r.minVersion : '')).join(', ')}</b> to <span class="mono">mod_info.json</span> dependencies (Saga › Mods; the launcher won't enable this mod without them)</label>
+      <label class="dep"><input type="checkbox" bind:checked={addRequired} onchange={() => compute()} /> <span>Add the required mods <b>{plan.requiredMissing.map((r) => r.name + (r.minVersion ? ' ' + r.minVersion : '')).join(', ')}</b> to <span class="mono">mod_info.json</span> dependencies (Saga › Mods; the launcher won't enable this mod without them)</span></label>
     {/if}
     {#if magicUnlisted}
       <!-- #27: a mod with MagicLib bounties uses MagicLib; one click puts it into Saga › Mods (required also writes the dependency) -->
-      <div class="dep">The mod has MagicLib bounties or quests that start them, but MagicLib isn't in Saga › Mods. <button class="mini" onclick={() => addMagic('optional')}>Add as optional</button> (suggested: only MagicLib reads the bounty file, and without it a quest sees its bounties as unavailable) <button class="mini" onclick={() => addMagic('required')}>Add as required</button> (adds it to <span class="mono">mod_info.json</span> dependencies)</div>
+      <div class="dep"><span>The mod has MagicLib bounties or quests that start them, but MagicLib isn't in Saga › Mods. <button class="mini" onclick={() => addMagic('optional')}>Add as optional</button> (suggested: only MagicLib reads the bounty file, and without it a quest sees its bounties as unavailable) <button class="mini" onclick={() => addMagic('required')}>Add as required</button> (adds it to <span class="mono">mod_info.json</span> dependencies)</span></div>
     {/if}
     {#if plan.dependencyMissing}
-      <label class="dep"><input type="checkbox" bind:checked={addDependency} onchange={() => compute()} /> Add <b>SagaLib</b> to <span class="mono">mod_info.json</span> dependencies (the export uses its JSON and rule commands)</label>
+      <label class="dep"><input type="checkbox" bind:checked={addDependency} onchange={() => compute()} /> <span>Add <b>SagaLib</b> to <span class="mono">mod_info.json</span> dependencies (the export uses its JSON and rule commands)</span></label>
     {/if}
     {#if blocking.length}
       <div class="bad">Export is blocked by {blocking.length} error{blocking.length === 1 ? '' : 's'}:</div>
@@ -292,7 +315,9 @@
   .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
   .diff pre { margin: 0; font-size: 10px; max-height: 180px; overflow: auto; padding: 4px; border-radius: 4px; white-space: pre-wrap; }
   .diff .old { background: #2a1414; } .diff .new { background: #142a18; }
-  .dep { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 12px; }
+  /* release prep #90: one text span per row (a flex row wrapped each text run and span as its own column); a long label keeps its box at the first line */
+  .dep { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 12px; }
+  .dep > input { margin-top: 2px; }
   .dep.sub { margin: 4px 0 0 22px; }
   .probs { margin: 4px 0; padding-left: 18px; font-size: 12px; color: var(--bad); }
   .probs.warn { color: var(--warn); }

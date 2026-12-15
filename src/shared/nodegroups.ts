@@ -379,7 +379,7 @@ export function applyReplace(m: ModModel, to: NodeGroupDef): void {
 
 // ------------------------------------------------------------------ checks
 
-const NODE_TYPES = new Set(['dialog', 'branch', 'action', 'stage', 'encounter', 'wait', 'raid', 'end', 'link', 'note', 'plugin', 'fight'])
+const NODE_TYPES = new Set(['dialog', 'branch', 'action', 'stage', 'encounter', 'wait', 'raid', 'end', 'link', 'note', 'plugin', 'fight', 'menu'])
 
 /** What's wrong with a definition (empty = fine). Also used by Import. */
 export function groupDefProblems(d: unknown): string[] {

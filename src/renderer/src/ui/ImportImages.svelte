@@ -16,20 +16,29 @@
   import { images, app, cleanError } from '../state/app.svelte'
   import { project } from '../state/project.svelte'
   import { loadImage, renderCanvas, toPng } from './imageops'
+  import { addGameImageRecord, addOriginalRecord } from '../images/records'
 
   interface Props {
     /** A fixed kind (from a picker), or let the user choose. */
     kind?: ImageKindId
     /** Files chosen already (absolute paths). */
     files?: string[]
+    /** #67 U55: the kind the dialog starts at when it isn't fixed (Make a game image… starts at Illustration). */
+    startKind?: ImageKindId
+    /** #67 U55: originals to start from (Images viewer › Make a game image…). */
+    originals?: { abs: string; name: string }[]
+    /** #67 U55: Replace… from the viewer: every image chosen takes this name (the mod's file), with "replace" ticked. */
+    replaceName?: string
     onDone: (paths: string[]) => void
     onClose: () => void
   }
-  let { kind: fixedKind, files = [], onDone, onClose }: Props = $props()
+  let { kind: fixedKind, startKind, files = [], originals = [], replaceName, onDone, onClose }: Props = $props()
 
   /** `name`: the file name without folder and extension; `named`: typed by the user (the kind doesn't change it). */
-  interface Item { abs: string; url: string; img: HTMLImageElement; /** The name it starts from: the file's, or an original's name in the mod. */ base: string; name: string; named: boolean; crop: { x: number; y: number; w: number; h: number }; exists: boolean; replace: boolean; preview: string }
-  let kindId = $state<ImageKindId>(untrack(() => fixedKind) ?? 'portrait')
+  /** Images plan: whose image a file is (a game source other than this mod), and the author's permission to save a copy. */
+  type Owner = Awaited<ReturnType<typeof window.api.imageOwner>>
+  interface Item { abs: string; url: string; img: HTMLImageElement; /** The name it starts from: the file's, or an original's name in the mod. */ base: string; name: string; named: boolean; crop: { x: number; y: number; w: number; h: number }; exists: boolean; replace: boolean; preview: string; owner: Owner; permission: boolean; note: string }
+  let kindId = $state<ImageKindId>(untrack(() => fixedKind ?? startKind) ?? 'portrait')
   const kind = $derived(imageKind(kindId))
   const original = $derived(isOriginal(kind))
   let items = $state<Item[]>([])
@@ -58,11 +67,15 @@
         const url = await images.picked(abs)
         if (!url) throw new Error('not an image Saga Forge can read')
         const img = await loadImage(url)
-        fresh.push({ abs, url, img, base, name: importName(kind, base, project.prefix), named: false, crop: centredCrop(img.naturalWidth, img.naturalHeight, kind), exists: false, replace: false, preview: '' })
+        const fixed = replaceName ? importName(kind, replaceName, project.prefix) : ''
+        // a file in vanilla or another mod is someone else's (this mod's own files, its originals too, are not)
+        const owner = await window.api.imageOwner(abs)
+        fresh.push({ abs, url, img, base, name: fixed || importName(kind, base, project.prefix), named: !!fixed, crop: centredCrop(img.naturalWidth, img.naturalHeight, kind), exists: false, replace: false, preview: '', owner, permission: false, note: '' })
       } catch (e) { error = `${abs.replace(/^.*[\\/]/, '')}: ${cleanError(e)}` }
     }
     items = [...items, ...fresh]
     await refresh()
+    if (replaceName) { for (const it of fresh) it.replace = it.exists; items = [...items] }
   }
   // the kind changes the names (unless typed), the crops and the previews
   async function refresh() {
@@ -79,7 +92,7 @@
     items = [...items]
   }
   function updatePreview(it: Item) {
-    it.preview = original ? it.url : renderCanvas(it.img, it.crop, kind.w, kind.h).toDataURL('image/png')
+    it.preview = original ? it.url : renderCanvas(it.img, it.crop, kind.w || it.crop.w, kind.h || it.crop.h).toDataURL('image/png')
     items = [...items]
   }
   async function rename(it: Item, typed: string) {
@@ -97,6 +110,9 @@
   async function doImport() {
     const blocked = items.filter((i) => i.exists && !i.replace)
     if (blocked.length) { error = `Already in the mod: ${blocked.map(pathOf).join(', ')}. Rename them, or tick "replace".`; return }
+    // the user's rule (2026-11-30): no copy of someone else's image, nor of a part of it, without permission
+    const theirs = items.filter((i) => i.owner && !i.permission)
+    if (theirs.length) { error = `${theirs.map((i) => i.abs.replace(/^.*[\\/]/, '')).join(', ')}: someone else's image (${[...new Set(theirs.map((i) => i.owner!.name))].join(', ')}). Saga Forge saves no copy of it, nor of a part of it: use it where it is, or tick "I have permission".`; return }
     const twice = items.map(pathOf).find((p, i, a) => a.indexOf(p) !== i)
     if (twice) { error = `Two images would be saved as ${twice}: rename one.`; return }
     busy = true
@@ -106,24 +122,29 @@
         const to = pathOf(it)
         // an original is copied as it is; the others are cropped, resized and made PNG
         if (original) project.copyIn(it.abs, to, it.exists)
-        else project.addImage(to, await toPng(renderCanvas(it.img, it.crop, kind.w, kind.h)), it.exists)
+        else project.addImage(to, await toPng(renderCanvas(it.img, it.crop, kind.w || it.crop.w, kind.h || it.crop.h)), it.exists)
         out.push(to)
       }
-      if (kind.id === 'illustration') project.change((m) => { for (const p of out) (m.project.illustrations ??= {})[illustrationKey(p)] = p })
+      if (kind.id === 'illustration') project.change((m) => { for (const p of out) ((m.project.illustrations ??= {}), m.project.illustrations)[illustrationKey(p)] = p })
+      // images plan: each original gets its record (sagaforge/originals.json), with whose it is
+      if (original) for (const [i, it] of items.entries()) {
+        const w = it.owner
+        await addOriginalRecord(out[i], it.abs, w ? { own: false, author: w.author || undefined, source: w.name, sourceMod: w.sourceId, permission: true, ...(it.note.trim() ? { permissionNote: it.note.trim() } : {}) } : { own: true })
+      }
       app.flash(`${out.length} image${out.length === 1 ? '' : 's'} imported (written on Save).`)
       onDone(kind.id === 'illustration' ? out.map(illustrationKey) : out)
     } catch (e) { error = cleanError(e) } finally { busy = false }
   }
 
-  onMount(() => { if (files.length) add(files) })
+  onMount(() => { if (files.length) add(files); else if (originals.length) add(originals.map((o) => o.abs), originals.map((o) => o.name)) })
   // only the kind triggers this (refresh() itself rewrites items)
   $effect(() => { void kindId; untrack(() => { if (items.length) refresh() }) })
 </script>
 
-<Modal title="Import images" {onClose} width={860} keepOpen>
+<Modal title={replaceName ? `Replace ${replaceName}` : 'Import images'} {onClose} width={860} keepOpen>
   <div class="top">
     <div class="g">
-      <Field label="Kind" for="ii-k" help={original ? kind.help : `${kind.help} Saved as ${kind.w}×${kind.h} PNG in ${kind.folder}/.`}>
+      <Field label="Kind" for="ii-k" help={original ? kind.help : `${kind.help} Saved as ${kind.w ? `${kind.w}×${kind.h}` : "PNG at its own size,"}${kind.w ? " PNG" : ""} in ${kind.folder}/.`}>
         <select id="ii-k" bind:value={kindId} disabled={!!fixedKind}>{#each IMAGE_KINDS as k (k.id)}<option value={k.id}>{k.label} ({kindSize(k)})</option>{/each}</select>
       </Field>
     </div>
@@ -133,14 +154,15 @@
     </div>
   </div>
 
+  {#if replaceName}<p class="muted small">Choose the new picture: it is saved as <span class="mono">{replaceName}</span> in place of the old one (which goes to sagaforge/backups on Save), so every scene, person or icon that uses it shows the new one.</p>{/if}
   {#if !items.length}
-    <p class="muted">{original ? 'Choose one or more images, or a whole folder. Each is kept as it is (no crop, no resize, same format), renamed with the mod\'s prefix, in sagaforge/originals/. Nothing is written until you Save.' : `Choose one or more images, a whole folder, or your originals. Each is cropped to the ${kind.label.toLowerCase()}'s shape, resized to ${kind.w}×${kind.h} and saved as PNG with the mod's prefix in its name. Nothing is written until you Save.`}</p>
+    <p class="muted">{original ? 'Choose one or more images, or a whole folder. Each is kept as it is (no crop, no resize, same format), renamed with the mod\'s prefix, in sagaforge/originals/. Nothing is written until you Save.' : !kind.w ? `Choose one or more images, a whole folder, or your originals. Each keeps its size (crop it if you like) and is saved as PNG with the mod's prefix in its name. The Visuals page's own Add image… also checks transparent edges and turns GIFs into sprite sheets. Nothing is written until you Save.` : `Choose one or more images, a whole folder, or your originals. Each is cropped to the ${kind.label.toLowerCase()}'s shape, resized to ${kind.w}×${kind.h} and saved as PNG with the mod's prefix in its name. Nothing is written until you Save.`}</p>
   {:else}
     <div class="bgsw" role="group" aria-label="Preview background"><span class="muted small">Preview background</span>{#each Object.keys(BACKGROUNDS) as k (k)}<button class="mini" class:on={bg === k} onclick={() => (bg = k as keyof typeof BACKGROUNDS)} title="Only the preview: transparent parts stay transparent in the file">{k}</button>{/each}</div>
     <div class="body" style="--imgbg: {BACKGROUNDS[bg]}">
       <ul class="list">
         {#each items as it, i (it.abs)}
-          <li class:on={i === sel}><button onclick={() => (sel = i)}>{#if it.preview}<img src={it.preview} alt="" />{/if}<span class="mono">{it.name}</span>{#if it.exists}<span class="warn">exists</span>{/if}{#if !original && upscales(it.crop, kind)}<span class="up" title="Smaller than {kind.w}×{kind.h}: it will be enlarged">↑</span>{/if}</button></li>
+          <li class:on={i === sel}><button onclick={() => (sel = i)}>{#if it.preview}<img src={it.preview} alt="" />{/if}<span class="mono">{it.name}</span>{#if it.owner && !it.permission}<span class="warn" title="Someone else's image">not yours</span>{/if}{#if it.exists}<span class="warn">exists</span>{/if}{#if !original && upscales(it.crop, kind)}<span class="up" title="Smaller than {kind.w}×{kind.h}: it will be enlarged">↑</span>{/if}</button></li>
         {/each}
       </ul>
       {#if cur}
@@ -153,6 +175,17 @@
               <span class="mono path">{pathOf(cur)}</span>
               {#if cur.exists}<label class="chk"><input type="checkbox" bind:checked={cur.replace} /> replace the file already in the mod (the old one goes to sagaforge/backups)</label>{/if}
             </Field>
+            {#if cur.owner}
+              {@const ow = cur.owner}
+              <Field label="Whose" help="The file lies in a game source other than this mod. Saga Forge saves no copy of someone else's image, nor of a part of it, unless its author let you.">
+                <div class="theirs">
+                  <div>This is <b>{ow.name}</b>'s image{ow.author ? ` (by ${ow.author})` : ''}: <span class="mono">{ow.gamePath}</span>.</div>
+                  {#if original || kind.id === 'illustration'}<button class="mini" onclick={async () => { const it = cur; const id = await addGameImageRecord(ow.gamePath, ow.sourceId, it.note.trim()); items = items.filter((x) => x !== it); sel = Math.max(0, sel - 1); app.flash(id ? `${id}: used where it is, nothing copied (Images › Original).` : 'That image could not be read.'); if (!items.length) onDone([]) }}>Use it where it is instead (no copy)</button>{/if}
+                  <label class="chk2"><input type="checkbox" bind:checked={cur.permission} /> I have permission to use a copy of it</label>
+                  {#if cur.permission}<input type="text" placeholder="how: e.g. asked on the forum, 2026-11-30 (goes into IMAGE_CREDITS.csv)" bind:value={cur.note} />{/if}
+                </div>
+              </Field>
+            {/if}
             {#if original}
               <Field label="Image" help={`${cur.img.naturalWidth}×${cur.img.naturalHeight}, kept as it is.`}>
                 <span class="origwrap"><img class="orig" src={cur.url} alt="" /></span>
@@ -208,4 +241,7 @@
   .mini { padding: 0 8px; font-size: 11px; }
   .small { font-size: 11px; }
   .bad { color: var(--bad); margin-top: 8px; font-size: 12px; }
+  .theirs { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid #6b4a1f; background: #2a1f10; border-radius: 6px; font-size: 12px; color: var(--warn); }
+  .theirs .mini { align-self: flex-start; }
+  .chk2 { display: flex; gap: 6px; align-items: center; color: var(--text, #ddd); }
 </style>

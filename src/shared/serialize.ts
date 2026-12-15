@@ -19,6 +19,10 @@ import { emptyResearch, hasResearch, RESEARCH_PLAN, type ResearchPlan } from './
 import { SAGA_FORGE_VERSION } from './appinfo'
 import { cmpVersionStrings } from './version'
 import { groupFile, type NodeGroupDef } from './nodegroups'
+import { VISUALS_PLAN, type VisualDef } from './visuals'
+import { MENUS_PLAN, type MenuDef } from './menus'
+import { ORIGINALS_PLAN, type ImageOriginal } from './originals'
+import type { OptimizedPlan } from './optimize'
 
 export interface FactionAdditionEdit {
   kind: 'addition'
@@ -72,6 +76,18 @@ export interface ModModel {
   research?: ResearchPlan
   /** #67 U43: copies of the node groups the mod uses (sagaforge/nodegroups). Optional: older models have none. */
   nodeGroups?: NodeGroupDef[]
+  /** #97: plugin classes described once (Saga › Plugins, sagaforge/plugins.json; editor only). Optional: older models have none. */
+  plugins?: import('./plugins').PluginDef[]
+  /** #97 (SagaLib 1.5): the mod's visuals (Visuals page, sagaforge/visuals.json). Optional: older models have none. */
+  visuals?: VisualDef[]
+  /** Images plan (docs/IMAGES-PLAN.md): originals with their crops and batches (sagaforge/originals.json). Optional: older models have none. */
+  /** Dynamic visuals: image sets (sagaforge/visuals.json, next to the visuals), shown by "set:<id>/<key>". */
+  imageSets?: import('./visuals').ImageSetDef[]
+  /** #100 (SagaLib 1.5): the mod's special menus (Menus page, sagaforge/menus.json). Optional: older models have none. */
+  menus?: MenuDef[]
+  originals?: ImageOriginal[]
+  /** Images plan: the optimized packing across originals (sagaforge/originals.json "optimized"); absent = per image only. */
+  optimized?: OptimizedPlan
   factions: FactionEdit[]
 }
 
@@ -106,6 +122,12 @@ function modelOf(p: ProjectState): ModModel {
     ...(p.nexerelinPlayer ? { nexerelinPlayer: p.nexerelinPlayer } : {}),
     research: { techs: p.research?.techs ?? [], factions: p.research?.factions ?? {} },
     nodeGroups: p.nodeGroups ?? [],
+    visuals: p.visuals ?? [],
+    menus: p.menus ?? [],
+    imageSets: p.imageSets ?? [],
+    plugins: p.plugins ?? [],
+    originals: p.originals ?? [],
+    ...(p.optimized ? { optimized: p.optimized } : {}),
     factions: p.factions.map((f): FactionEdit => f.kind === 'addition'
       ? { kind: 'addition', id: f.id, file: f.file, raw: f.raw, listed: f.listed }
       : { kind: 'override', id: f.id, file: f.file, patch: jsonToPatch(f.raw) })
@@ -114,7 +136,7 @@ function modelOf(p: ProjectState): ModModel {
 
 export const emptyModel = (prefix = ''): ModModel => ({
   project: newProjectFile(prefix), quests: [], people: [], items: [], systems: [], encounters: [], phrases: [], testProfiles: [],
-  factionsRuntime: { relations: {}, scripted: {} }, descriptions: {}, names: emptyNameLists(), types: emptyModTypes(), fleets: emptyFleetPlans(), pools: [], events: [], progress: [], scatter: [], bounties: [], nexerelin: {}, research: emptyResearch(), nodeGroups: [], factions: []
+  factionsRuntime: { relations: {}, scripted: {} }, descriptions: {}, names: emptyNameLists(), types: emptyModTypes(), fleets: emptyFleetPlans(), pools: [], events: [], progress: [], scatter: [], bounties: [], nexerelin: {}, research: emptyResearch(), nodeGroups: [], visuals: [], menus: [], originals: [], factions: []
 })
 
 export const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n'
@@ -163,12 +185,16 @@ export function planTexts(model: ModModel): Record<string, string> {
   if (m.scatter?.length) out['sagaforge/scatter.json'] = list('scatter', m.scatter)
   if (m.bounties?.length) out['sagaforge/bounties.json'] = list('bounties', m.bounties)
   if (Object.keys(m.nexerelin ?? {}).length || m.nexerelinPlayer) out[NEX_PLAN] = json({ format: PLAN_FORMAT, factions: m.nexerelin ?? {}, ...(m.nexerelinPlayer ? { player: m.nexerelinPlayer } : {}) })
+  if (m.plugins?.length) out['sagaforge/plugins.json'] = list('plugins', m.plugins)
+  if (m.menus?.length) out[MENUS_PLAN] = json({ format: PLAN_FORMAT, menus: m.menus })
+  if (m.visuals?.length || m.imageSets?.length) out[VISUALS_PLAN] = json({ format: PLAN_FORMAT, visuals: m.visuals ?? [], ...(m.imageSets?.length ? { imageSets: m.imageSets } : {}) })
+  if (m.originals?.length || m.optimized?.files.length) out[ORIGINALS_PLAN] = json({ format: PLAN_FORMAT, originals: m.originals ?? [], ...(m.optimized?.files.length ? { optimized: m.optimized } : {}) })
   if (hasResearch(m.research)) out[RESEARCH_PLAN] = json({ format: PLAN_FORMAT, techs: m.research!.techs, factions: m.research!.factions })
   return out
 }
 
 /** Plan files Saga Forge manages (others under sagaforge/, like backups and releases, are left alone). */
-const MANAGED = /^sagaforge\/(project\.json|people\.json|items\.json|phrases\.json|test-profiles\.json|factions\.json|descriptions\.json|names\.json|types\.json|fleets\.json|pools\.json|events\.json|progress\.json|scatter\.json|bounties\.json|nexerelin\.json|research\.json|quests\/.+\.quest\.json|locations\/.+\.system\.json|encounters\/.+\.encounter\.json|nodegroups\/.+\.group\.json)$/
+const MANAGED = /^sagaforge\/(project\.json|people\.json|items\.json|phrases\.json|test-profiles\.json|factions\.json|descriptions\.json|names\.json|types\.json|fleets\.json|pools\.json|events\.json|progress\.json|scatter\.json|bounties\.json|nexerelin\.json|research\.json|visuals\.json|menus\.json|originals\.json|plugins\.json|quests\/.+\.quest\.json|locations\/.+\.system\.json|encounters\/.+\.encounter\.json|nodegroups\/.+\.group\.json)$/
 
 /** Text of a faction file for this edit, keeping the existing file's formatting where there is one. */
 export function factionText(f: FactionEdit, oldText: string | undefined): string {

@@ -4,10 +4,13 @@ import { checkModel } from '../../../shared/checks'
 import { withoutOptionalPass } from '../../../shared/checks/mods'
 import { imagePaths } from '../../../shared/checks/items'
 import { renameFlag } from '../../../shared/flags'
+import { pagesDefault } from '../../../shared/export/questrules'
 import { applySaveFix } from '../../../shared/release'
 import { applyPatternFix, protectWreck } from '../../../shared/patterns'
 import { IMAGE_KINDS } from '../../../shared/imagekinds'
-import { app, cleanError } from './app.svelte'
+import { app, cleanError, loadFont } from './app.svelte'
+import { parseFnt } from '../../../shared/bmfont'
+import { TEXT_FONT, TITLE_FONT, type CardFonts } from '../../../shared/cards'
 import { project } from './project.svelte'
 import { versions, versionInfo, chooseTarget, replacing } from './versions.svelte'
 import { replaceRefs } from '../../../shared/versionrefs'
@@ -23,13 +26,22 @@ class ProblemsStore {
   /** Results of the last Check mod (cross-file checks with every rule of the game and mods). */
   full = $state.raw<Problem[] | null>(null)
   checking = $state(false)
+  /** #99 (E11): the game's fonts for card text, read once from the game folder (null until loaded or if missing). */
+  fonts = $state.raw<CardFonts | null>(null)
+  private fontsAsked = false
+  private askFonts(): void {
+    if (this.fontsAsked) return
+    this.fontsAsked = true
+    Promise.all([loadFont(TITLE_FONT), loadFont(TEXT_FONT)]).then(([t, x]) => { if (t && x) this.fonts = { title: parseFnt(t.fnt), text: parseFnt(x.fnt) } }).catch(() => {})
+  }
 
   live = $derived.by((): Problem[] => {
     const m = project.m
     const index = app.index
     const loaded = project.loaded
     if (!m || !index || !loaded) return []
-    return checkModel({ model: m, index, defs: app.defs, loaded, rules: null, styleChecks: app.settings.styleChecks, version: versionCtx() })
+    if (!this.fontsAsked) queueMicrotask(() => this.askFonts())
+    return checkModel({ model: m, index, defs: app.defs, loaded, rules: null, styleChecks: app.settings.styleChecks, version: versionCtx(), fonts: this.fonts })
   })
 
   all = $derived.by((): Problem[] => {
@@ -60,7 +72,7 @@ class ProblemsStore {
       for (const k of IMAGE_KINDS) for (const f of await window.api.listImages(k.folder)) if (f.sourceId === own) mine.add(f.path)
       const imageSizes = await window.api.imageSizes([...mine])
       for (const c of project.pendingCopies) files[c.to] = !c.remove
-      const ctx = { model, index, defs: app.defs, loaded, rules, styleChecks: app.settings.styleChecks, files, imageSizes, version: versionCtx() }
+      const ctx = { model, index, defs: app.defs, loaded, rules, styleChecks: app.settings.styleChecks, files, imageSizes, version: versionCtx(), fonts: this.fonts }
       const first = checkModel(ctx)
       // #60: a second pass without the optional mods (what still depends on them without a condition)
       this.full = [...first, ...withoutOptionalPass(ctx, first, checkModel)]
@@ -88,7 +100,7 @@ export function applyProblemFix(action: string, arg: unknown): boolean {
 
 function applyFix(action: string, arg: unknown): boolean {
   // #60: Saga › Mods
-  if (action === 'modAdd') { const a = arg as { id: string; name: string; use: 'required' | 'optional' }; project.change((m) => { const l = (m.project.mods ??= []); const x = l.find((y) => y.id === a.id); if (x) x.use = a.use; else l.push({ id: a.id, name: a.name, use: a.use }) }); app.flash(`${a.name} is in the mod's list as ${a.use}.`); return true }
+  if (action === 'modAdd') { const a = arg as { id: string; name: string; use: 'required' | 'optional' }; project.change((m) => { const l = (m.project.mods ??= [], m.project.mods); const x = l.find((y) => y.id === a.id); if (x) x.use = a.use; else l.push({ id: a.id, name: a.name, use: a.use }) }); app.flash(`${a.name} is in the mod's list as ${a.use}.`); return true }
   if (action === 'setSortString') { project.change((m) => { m.project.sortString = String(arg) }); app.flash('The sortString is written into mod_info.json on the next export.'); return true }
   if (action === 'renameFlag') { const a = arg as { from: string; to: string }; project.change((m) => renameFlag(m, a.from, a.to)); return true }
   if (action === 'listFaction') { project.change((m) => { const f = m.factions.find((x) => x.id === arg); if (f?.kind === 'addition') f.listed = true }); return true }
@@ -97,6 +109,27 @@ function applyFix(action: string, arg: unknown): boolean {
     let id: string | null = null
     project.change((m) => { id = protectWreck(m, String(arg)) })
     if (id) { app.go('quests', id); app.selected.questNode = null; app.flash('Added a conversation that protects the wreck. Edit its text here.') }
+    return true
+  }
+  // #97: a dialog node's options in pages (SF_Pages)
+  if (action === 'pagesOn') {
+    const a = arg as { quest: string; node: string }
+    project.change((m) => { const n = m.quests.find((q) => q.id === a.quest)?.nodes.find((x) => x.id === a.node); if (n?.type === 'dialog') n.pages = pagesDefault(n.options) })
+    app.flash('The options are shown in pages (SagaLib 1.5, SF_Pages); the node lists the pages.')
+    return true
+  }
+  // #98: a node after a wider layout clears the earlier text (SF_ClearText)
+  if (action === 'clearTextOn') {
+    const a = arg as { quest: string; node: string }
+    project.change((m) => { const n = m.quests.find((q) => q.id === a.quest)?.nodes.find((x) => x.id === a.node); if (n?.type === 'dialog') n.clearText = true })
+    app.flash('The node clears the earlier text when it shows (SagaLib 1.5, SF_ClearText).')
+    return true
+  }
+  // #99: a card set's title room grown so every title fits
+  if (action === 'titleRoom') {
+    const a = arg as { quest: string; node: string; room: number }
+    project.change((m) => { const n = m.quests.find((q) => q.id === a.quest)?.nodes.find((x) => x.id === a.node); if (n?.type === 'dialog' && n.cards) n.cards.textHeight = a.room })
+    app.flash(`The cards' title room is ${a.room} px: every title fits.`)
     return true
   }
   if (action === 'arrivePlace') {

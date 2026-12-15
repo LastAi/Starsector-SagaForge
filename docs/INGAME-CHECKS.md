@@ -2022,6 +2022,11 @@ Setup
 
 ### Task #67: user-experience pass (Fight node, events without a dialog, repeat text, pictures by gender)
 
+> **Out of date, not a release gate (user, 2026-12-14).** Everything (a)–(n) tests shipped in Saga Forge
+> 1.3.0 / SagaLib 1.4.0 (2026-11-24); no run results were recorded here. #67's unreleased items (U55, U56)
+> are editor-only. Steps below were written for the 2026-11-21 builds and may no longer match the editor.
+> Heliopolis testing (#83) is where these features get played again, now with SagaLib 1.5.0.
+
 The list of items is `docs/UX-PASS.md`. Heliopolis (rebuilt 2026-11-21 without its workarounds) covers
 the Fight node at Persea, a progress event without a dialog, repeat texts and Link › close the dialog;
 the rest is in `mods/EditorScratchpadMod` (prefix edi_, "Test Range 67"; also the Ship Editor's scratch
@@ -2151,6 +2156,398 @@ Setup
   2. Beat one in battle: after the post-battle dialog, "Gained 567 credits" as a campaign message, and the
      log says "firing [SF_enc_edi_tax_defeated]". Console: $global.edi_tax_beaten is true.
   3. No errors in the log.
+```
+
+- **Task #88: `SF_StartBounty` with MagicLib 1.5.8+** (SagaLib 1.5.0's fix; **0.98.5a** install
+  `D:\Starsector_98_5a`, which has MagicLib 1.6.1 enabled; dev mode, throwaway saves only). MagicLib
+  1.5.8 changed `ActiveBounty.acceptBounty` (its credit argument is gone); SagaLib's `core/BountyAccept`
+  now calls whichever form the installed MagicLib has (FORMATS.md, "MagicLib 1.5.8 and later"). Test mod
+  `twentyseven_a`, its "Test 59" content, unchanged (moved to `mods\` for this check and back to
+  `old test mods` after it, 2026-11-28; move it to `mods\` again to re-run). SagaLib's jar in
+  `mods\SagaLib\jars` is already the fixed build (`bash build.sh` says "built magiclib (against
+  MagicLib-1.6.1)"). Setup: link the test mod once in cmd:
+  `mklink /J "D:\Starsector_98_5a\mods\twentyseven_a" "D:\ModTools\mods\twentyseven_a"`; `"devMode":true`
+  in that install's `starsector-core/data/config/settings.json`. Its `mod_info.json` says 0.98a-RC8:
+  the launcher may flag it; enable it anyway.
+
+  > **Run by the user, 2026-11-28, 0.98.5a-RC5 with MagicLib 1.6.1: (a)–(c) passed.** The log has
+  > "MagicLib bridge loaded", then MagicLib's "Base reward of 10000.0c for bounty 'tsa_b_ghost'", the game
+  > loading `lastai.sagalib.core.BountyAccept` (so its class loader accepts method handles), and
+  > "SF_StartBounty in rule tsa_job_take: bounty tsa_b_ghost accepted for the player"; no
+  > NoSuchMethodError and no new ERROR. The intel showed the accepted bounty (10,000¢, Test Range 27);
+  > after the fight, the report gave "Test 59 (d) passed" and the contract completed. MagicLib's
+  > startup NullPointerExceptions in `MagicStringMatcher.findBestFactionMatch` are the harmless
+  > dev-mode validation already seen with 1.5.6 (#27). (d) (0.98a, MagicLib 1.5.6) not run; the
+  > 4-argument path is covered by the method-handle probe against 1.5.6's real class and
+  > `BountyAcceptTests`. **Task #88 in-game check: done.**
+
+```
+(a) The bridge loads with MagicLib 1.6.1
+  1. Launcher (0.98.5a): enable SagaLib, LazyLib, MagicLib (1.6.1) and twentyseven_a. New game, Ctrl+F9 › "27: go to Test Range 27".
+  2. starsector.log: "[SagaLib] MagicLib bridge loaded: quests can start and check MagicLib bounties"; no NoSuchMethodError, no ERROR from SagaLib.
+
+(b) The quest accepts the bounty
+  1. Range Control 27: "Test 59, ask about Range Control's contract" › "Sign the contract".
+  2. The dialog shows MagicLib's highlighted "Accepted job: Test 59: the Ghost", then "Test 59 (b): contract signed …". No error, the game keeps running.
+  3. starsector.log: "SF_StartBounty in rule tsa_job_take: bounty tsa_b_ghost accepted for the player"; no NoSuchMethodError.
+     Since the version rule (added after the 2026-11-28 run): just before it, "MagicLib 1.6.1: bounties are accepted with its
+     new acceptBounty(source, reputation, faction) (MagicLib 1.5.8 and later)".
+  4. Intel: MagicLib's bounty "Test 59: the Ghost" shows 10,000 credits (as before); the map arrow points at Ghost Shoal 27.
+
+(c) Reward as MagicLib's own board gives it
+  1. Beat the Ghost at Ghost Shoal 27 (a Cerberus with a Hound; disable the flagship).
+  2. MagicLib pays 10,000 credits and +3 with the Independents (not more: the reputation is the bounty's own).
+  3. Range Control 27, "Test 59, report on the Ghost": "Test 59 (d) passed …".
+
+(d) Optional: old MagicLib still works (0.98a install D:\Starsector, MagicLib 1.5.6 as it is now)
+  1. Same as (a)–(b) there (twentyseven_a needs a link in D:\Starsector\mods too): accepted, 10,000 credits, no errors.
+```
+
+- **Task #96: SagaLib 1.5 dialog presentation demo** (formats A–H, frames, layers and `SF_Layer`,
+  `person:` pictures, animations, option cards and icon bar, tooltip pictures, option colours, the
+  "More…" drawer, paging, `SF_Layout`, exchange and document menus). Content: EditorScratchpadMod's
+  "SagaLib 1.5 presentation demo" at Test Range 67's station. The test list, (a)–(j), and the place
+  for the results are in SagaLib's `docs/PRESENTATION.md`, "In-game test list". **Not yet run.**
+
+### Images plan: originals, crops, batches (in the editor; nothing in game yet)
+
+Content: mods\ImageLabMod as it is now: ilab_bar.jpg is the 1376 × 768 source (crops scaled to it),
+ilab_cards.jpg (four aces), ilab_ai_uninstall.jpg, and vanilla's raid_covert_result used where it is
+(ilab_raid). `npx jiti scripts/imagelab.ts` sets up the first version (the 2752 × 1536 upscale) again.
+Automated: test/originals.test.ts, test/optimize.test.ts; the app's Export built the files, byte for byte
+the same as the PNG path; a Save that moves a crop takes 0.38 s with no stall (it was 1.25 s).
+Steps 1–8 and 9 (the source swap) were done once by hand on 2026-11-30; run the list again before
+the task closes.
+
+```
+Images plan (Saga Forge, ImageLabMod)
+  1. Images › Original (not in the game): ilab_bar, ilab_cards, ilab_ai_uninstall and ilab_raid (Starsector's, used where it is); a game image's tile can be selected and deleted
+  2. Double-click ilab_bar: the crops on the picture; click one, drag it, drag a corner (its shape stays), arrow keys nudge it (Shift: 10)
+  3. Sharpness colours in the crop list and the file chips: green 1.00 and up (the 819 × 512 target), yellow from 0.34 (vanilla's 480 × 300) up, red below; hover one for what it means. ilab_bar: banners yellow (0.66), bartender yellow (0.37), square red (0.32)
+  4. Files: Suggested = 1 file, 4 MB (all four crops in one box); try "Each crop its own file" (4 files, 8 MB) and "The whole image" (8 MB), then Use Suggested again
+  5. Move banner6 down a little (arrow keys), Save, Export…: its file says "up to date" (still inside the box); Save doesn't freeze the window
+  6. Move banner4 up, Save, Export…: its file is built again
+  7. "move…" on a file chip: a crop into a file of its own or into another file; box / pack; the costs, Problems and hints follow
+  8. Import… a file from Starsector\starsector-core: "not yours", Import refuses; "Use it where it is instead" adds it with no copy and closes the dialog
+  9. Credits: author, source, licence, note on a game image; Export writes IMAGE_CREDITS.csv with others' images only, notes included (a game image needs a crop to be listed; your own images never are)
+  10. Size change: put the upscale back (copy .cache\sf98\ilab_bar_upscaled.jpg over sagaforge\originals\ilab_bar.jpg), restart: Problems warns the crops were made on 1376 × 768 (they still fit); the editor offers Scale the crops to it (× 2): they frame the same parts and the detail numbers double. Put the 1376 × 768 source back and Scale the crops to it (× 0.5)
+  11. Kinds › Crops (of originals): every crop with its original, shape and coloured detail; filter by original; double-click for the large view (← → step); Open in its original opens the editor with that crop selected
+  12. Kinds › Original: select ilab_bar and ilab_cards, Pack estimate…: per image 3 files 4.38 MB, optimized 1 file 4 MB (ilab_packed1: the bar's box beside the aces). Use this as the optimized plan
+  13. The header shows Build: per image / optimized; Export builds ilab_packed1 and removes the per-image files it replaces
+  14. Move the bartender crop, Save: Problems warns ilab_packed1 has fallen back to per image; the header shows Re-optimize (1 fell back); Export builds the per-image files again
+  15. Re-optimize, Use this: the warning goes; switch Build to per image and back: Export follows the switch
+  16. (2026-12-01) ilab_cards, Grid… 4 × 1, border and gap 0: four crops card_1 … card_4, one per ace; Undo removes them
+```
+
+### Visuals showing crops (SagaLib 1.5.0 views)
+
+Content: test/fixtures/imagelabViews.ts, added to mods\ImageLabMod by `npx jiti scripts/imagelab-views.ts`
+(Saga Forge closed; Save only), then Export… in the app (it builds the crop files from the JPEG
+originals). Needs EditorScratchpadMod enabled (the option is at its Waypoint 67, Test Range 67) and the
+SagaLib jar built 2026-11-30 or later. Automated: test/cropviews.test.ts; SagaLib
+PresentationTests.viewsShowARectangleOfTheImage.
+
+```
+Visuals showing crops (Saga Forge + game, ImageLabMod)
+  1. Visuals page: ilab_v_banner4 … ilab_v_scene; their picture kind is "crop"; the preview shows the crops (the scene: the bar with an ace on each side; move the mouse)
+  2. A crop's Sizes line names its file and detail; the memory says crops are counted on the Images page
+  3. Change a layer of ilab_v_scene to another crop (the kind's list); Edit… opens the original with that crop selected
+  4. Rename a crop used by a visual (Images › Original): the visual follows (flash "uses in visuals follow it")
+  5. Export…: graphics/sagaforge files built; data/sagaforge/visuals/ImageLabMod_visuals.json has "graphics/sagaforge/…png#x,y,w,h", and ilab_raid's "graphics/illustrations/covert_squad.jpg#0,10,480,80"
+  6. Game: Waypoint 67, "Image lab - crops in visuals": (a) banner 248 shows the bar's 4:1 crop only, not the whole file
+  7. (b) Banner 165: the 6:1 inside it; (c) the square, rounded; (d) the bartender portrait: each framed as on the Images page
+  8. (e) Vanilla's raid: the top strip of covert_squad, blurry (detail 0.08), and nothing of it in the mod's graphics
+  9. (f) The scene: the bar with two aces, parallax with the mouse; Swap the left card: it cross-fades to the ace of diamonds
+  10. starsector.log: no "[SagaLib] image … not found" and no "the view after #" errors
+```
+
+### Task #97: Visuals page (SagaLib 1.5)
+
+Content: `test/fixtures/scratch97.ts`, applied to mods\EditorScratchpadMod by `npx jiti scripts/scratch97.ts`
+(Saga Forge's own save and export; the #96 demo stays). Waypoint 67, Test Range 67: "Test 97 - visuals made
+in Saga Forge". Heliopolis: Persea › "What Tyger saw" shows `hel_tyger_memory_seen` (soft edge, memory tint).
+Automated: test/visuals97.test.ts; SagaLib's own VisualsDef parses both exported files without problems.
+
+```
+(a) The conversation opens with the home picture (rounded, border); Leave goes back to the station menu
+(b) Formats: A, B square 300, C 2:3, C 5:8 at the outer edge with wider text (first paragraph narrow, the
+    next one wide), E banner 248 and 165 (text moves under it, options stay), F column; Back after a
+    banner shows the next picture with the normal layout
+(c) Frames: soft + tint, rounded with a gold border, a wide picture contained, an item icon
+(d) The bar: three depths move with the mouse, the light pulses, the focus follows the mouse;
+    "steps away" fades the officer out, "comes back" in; "Look at the room" glides the focus there
+(e) Animations: the radar (a GIF made a sprite sheet) turns smoothly, the pan, the slideshow
+(f) In the text: a strip, then the broker's portrait, scrolling with the text
+(g) Heliopolis, Persea: "What Tyger saw" shows her memory faded and warm, soft-edged
+(h) In Saga Forge: Visuals page, a new visual, From a GIF… (.cache/sf97/edi_97_radar.gif); in a
+    second visual, the layers list's "+ Image…" with a transparent picture (its edges are checked);
+    Save, Export; both show the same in game as in the preview
+```
+
+Played 2026-12-01: (a)–(f) passed (the Hub in pages). (g) passed after the content.csv fix (the quest hel_persea was lost to the system of the same id); the memory look is subtle but fine (user). Still to do: (h) in the editor. Step (h) reworded for the new layers list.
+
+(h) in detail (2026-12-03). Files: `.cache/sf97/edi_97_radar.gif` (12 frames) and `.cache/sf97/fringe_figure.png`
+(300 × 400, transparent, with a background-removal fringe on purpose).
+
+```
+Saga Forge #97 (h), in the editor (EditorScratchpadMod)
+  1. Visuals, + New…: name "h radar", format B square; Create. The visual row is selected
+  2. Background › Animation › From a GIF…: pick edi_97_radar.gif. The dialog reads 12 frames, a 4 × 3 sheet, about 12.5 frames a second, looping, and the texture size; Add
+  3. The preview: the radar turns smoothly; Animation reads sheet, columns 4, rows 3, frames 12. Frame: tick Rounded corners and Border
+  4. + New… again: name "h figure", format A standard; Background › Image: illustrations:space_bar (type it or pick it); Depth (Background) 4
+  5. Layers › + Image…: pick fringe_figure.png. Edges reads "A fringe: … half-transparent pixels", with "clean the edges" ticked; Result shows its texture and memory; Add
+  6. The figure is a layer; move it right of centre and size it so it shows whole (no ✂); Depth 10. Inspector › Edges › Check edges: no fringe now
+  7. The preview: move the mouse over it; the figure moves more than the room behind it, with no line along its edges
+  8. Quests, "Test 97 - visuals", the Hub: rename the two "New option"s to "(h) The radar" and "(h) The figure"
+  9. + Node › Dialog, twice. Node 1: Visual = A visual, h radar; text "The radar from a GIF."; an option "Back" to the Hub. Node 2: the same with h figure, "A figure from a layer."
+ 10. Link "(h) The radar" to node 1 and "(h) The figure" to node 2. The dialog mock-up shows each visual as in the Visuals preview. Problems: nothing new (if it says an option id is used in two dialogs, give the second Back its own id, e.g. back_fig)
+ 11. Save, then Export…: the two PNGs (graphics/visuals/…) and the visuals file are listed; Export
+Saga Forge #97 (h), in game (restart Starsector after the export)
+ 12. Waypoint 67, Test Range 67, "Test 97 - visuals made in Saga Forge", the Hub, Next page: "(h) The radar": square, rounded, with a border (your UI colour), turning smoothly at the same speed as in the editor; Back
+ 13. "(h) The figure": the bar with the figure where you put it, the same size; move the mouse: both move, the figure more; no dark line along the figure's edges; Back
+ 14. starsector.log: no visual errors for the two new visuals or their images
+Result 2026-12-03: 1–14 passed (user). Log: content 81 visuals, 0 errors; edi_h_radar and edi_h_figure_layer each a
+512 × 512 texture (1.0 MB), drawn in their slots (square 300 × 300, standard 480 × 300); only unrelated MagicLib warnings.
+Step 6 note: the figure came in at its own 300 × 400, past the 300-high frame (✂); Scale shrank it ("Fit to the frame"
+is for backdrops, it covers the frame).
+```
+
+### Task #97: the Visuals editor (milestones 1–6, 2026-12-01)
+
+Content: built by hand in the app (the editor is what's tested). Needs the SagaLib jar built
+2026-12-01 or later (it has `SF_Add`). Automated: test/visplay, vislive, visualedit, plugins97,
+problemgroups, pages97; SagaLib ValueTests.adding. The CardTableLab table, the character card and the
+monster battle were played before the editor work (SagaLib docs/PRESENTATION.md); the editor now
+reads and writes the same files.
+
+```
+Saga Forge #97 Visuals editor (in the app, CardTableLab and EditorScratchpadMod)
+  1. CardTableLab, Visuals: ctl_table; click a card in the preview: it is selected in the layers list; drag it (snaps to the middle and edges), drag a corner, turn it by the round handle (Shift: 15° steps); Ctrl+Z undoes a whole drag
+  2. Preview values: pick a scenario; the cards flip and slide in as in game; change a value by hand, + Scenario saves it; Fill samples takes the plugin's described samples
+  3. Drag a card half past the table's edge: ✂ in the layers list and "… px past the … edge" in the inspector; put it back
+  4. Image sets (Visuals page, left): the deck set shows a thumbnail per key; a key with no picture is listed as missing. Images › Original, ctl_deck, Grid…: the 13 × 4 cells line up with the cards (look, then Cancel: the deck already has its crops)
+  5. Saga › Plugins: PokerTable is described (args, results, memory it writes); Problems has no "is read but nothing sets it" for its keys; 3+ alike problems show as one row with Ignore all…
+  6. Quests: the dialog mock-up shows the table visual live, and Play sets the plugin's samples into memory first
+  6b. Default scenarios: every visual lists Default first (Rename and ✕ greyed out). Give ctl_seat's Default a name and chips; in a new banner visual, + Visual (ctl_seat), set its args name = $global.x_name and chips = $global.x_chips: the banner's Default shows the seat's name and chips at once. Clear one in the Default, edit another field: it stays cleared. The layer ✕ asks first
+Saga Forge #97 step 6 (in game, EditorScratchpadMod)
+  7. Test 97 quest, the Hub (9 options): "Options in pages" on, of 4, Pin only Leave. The box reads Page 1 (Formats · Frames and pictures · A layered scene · Animations · Previous page · Next page · Leave), Page 2 (Visuals in the text · New option ×3 · Previous page · Next page · Leave); "Up to 7 options on screen", no warning. The mock-up shows page 1 with Previous page greyed. Pin 3 more: the warning "they all fit on one page" (also in Problems); unpin them, Export. (Run 1, 2026-12-01: 4 pinned, so one page and no turning; the editor didn't warn then)
+  8. Game, Waypoint 67, Test 97: the Hub shows 4 options, Previous page (greyed), Next page, Leave; Next page shows the other 4 (Visuals in the text, the three New options) with Next page greyed; Esc leaves. (Set 3 a page instead: page 3 has 2 options and a blank line where the third would be, as vanilla pads it)
+  9. The Hub's 7th option ("New option") → an Action node, + add… "Add to a number": + New number "hearts"; Add 2; never below 0, never above 5 (the sentence reads "Adds 2 to hearts; it stays between 0 and 5", the chart "hearts + 2 (0–5)"); link the Action back to the Hub, and add "Hearts: $global.edi_97_hearts" to the Hub's text; Export. In game pick it four times: 2, 4, 5, 5. Then Take away 9 in the editor, Export, pick it: 0
+ 10. starsector.log: no SF_Add or SF_Pages warnings
+Results 2026-12-01: 1–6 fine. 7–8 passed after the pages fix (Pin, the page box, 4 a page). 9 failed first (SF_Add got "" for an unset key: SagaLib fixed to read the key as written), then passed: 2, 4, 5, 5; "2.0" now reads "2" (SagaLib WholeNumbers; recheck passed: 2, 4, 5). 10 clean. 6b fine (user).
+```
+
+### Task #97: the clock (pivots, turn and grow from memory, hands, faces at an angle; 2026-12-02)
+
+Content: EditorScratchpadMod, built by hand: originals `edi_clock` (crop `face`, portrait 2:3) and
+`edi_clock_hand` (free crop `hand`, its file sized for its largest use since 2026-12-02), visual `edi_97_clock` (two `hand` layers from one
+picture on the tilted face), quest `edi_97c` "Test 97 - the clock" (Waypoint 67, Test Range 67). The
+intro node shows the clock; the node the options come back to keeps it (visual "keep"), so the hands
+glide. Needs the SagaLib jar built 2026-12-02 or later. Automated: test/pose.test.ts, SagaLib PoseTests.
+
+```
+Saga Forge #97 the clock, in the editor (EditorScratchpadMod)
+  1. Visuals, "97 the clock": the hour hand points at the 3 mark (short: the face is foreshortened there), the minute hand at 12. Preview values: Half past ten, Quarter to nine: the hands read the time on the tilted face
+  2. Select the hour hand: its outline follows the turned hand, a yellow dot at the pivot (no corner handles: it is sized and turned in the form). The Hand section: Pivot shows the picture with the dot on the round end; click elsewhere on it: the hand swings around the new point; Ctrl+Z
+  3. Change the Default value to 5: the hands glide there (0.8 s, exact). Turn way "the short way", 5 → 11: they go back the short way
+  4. Face: Pick the face… then click the dial's centre, its 12 and its 3 on the preview (yellow crosses); the hand lies on the new face. Flat: the hand turns on a circle, as long at 3 as at 12, upright instead of leaning with the face; Ctrl+Z
+  5. + Hand: a new hand layer with no image; pick crop edi_clock_hand/hand, points down; it turns about its round end
+  6. Images › Original, edi_clock_hand, crop "hand": Used in lists the hour (26 × 44) and minute (20 × 65) hands with their sharpness; lower Stored for to 20: the numbers fall
+Saga Forge #97 the clock, in game
+  7. Waypoint 67, Test Range 67, "Test 97 - the clock": the clock shows at 3 o'clock, both hands on the tilted face, the same as the preview
+  8. Forward an hour: the hour hand glides to 4, the minute hand spins once round clockwise; a quarter: the minute hand to 3; Back an hour: both back; Set it to noon (from before noon): both forward to 12, the minute hand spinning several turns
+  9. Leave and come back: it starts at 3 again (the intro sets it), with no glide
+ 10. starsector.log: no visual problems for edi_97_clock (no "plane", "origin" or "turn" errors)
+Results 2026-12-02: 1–10 passed (user; log: content 0 errors, the clock shown once, both hands share one 0.1 MB texture).
+Then (2026-12-02) a free crop's file follows its largest use: the hand is now 39 × 99 (was 68 × 172 for Stored for 40); recheck in game:
+ 11. Test 97 - the clock: both hands as sharp as before (minute 1.02, hour 1.16), no blur. Images › Original, edi_clock_hand, hand: Stored for reads "23 × 58 UI pixels, from its largest use: … › minute"; tick "own size": a number field takes over; untick: back to its uses
+Result 2026-12-03: 11 passed (user: the clock looks fine).
+```
+
+### Task #98: dialog node presentation (S2: layouts, banners, clearing, option tools)
+
+Content: `test/fixtures/scratch98.ts`, applied to mods\EditorScratchpadMod by `npx jiti scripts/scratch98.ts`
+(Saga Forge's own save and export; the #96 demo and #97 stay). Waypoint 67, Test Range 67: "Test 98 - dialog
+presentation", plus `edi_98m` (an option in any person's comm) and `edi_98b` (a stranger in any bar), both off
+until turned on in the hub's drawer. Heliopolis isn't part of this list (user, 2026-12-03: Heliopolis updates and
+checks belong to #101; the depot-terminal edit waits in .cache/sf98/for-101).
+
+**Result (2026-12-03): all passed in game** after three export fixes found in the run: a banner reached after
+another layout writes `SF_Layout default` first (a banner sets only the text's height, so "Text on the right"
+after "Text across" stayed across); a way out after a width change clears the text first (wide text is cut off,
+not rewrapped, under the game's layout); after a layout, "back to the bar" uses `returnFromEvent false` (no
+Continue page with our banner left out of place) and a last page with no options gets its own Continue. Afterwards Tall
+was changed to grow upward (the options stay; at 1280 × 800 the 7-option layouts menu ran off the screen)
+and rechecked at 1280 × 800: passed. The
+dev-mode "Copies of campaign data in memory: 4" was not from SagaLib (one load; the user's vmparams delay GC).
+
+Needs the SagaLib jar built
+2026-12-03 18:57 or later (`SF_Visual` keeps a visual on screen, `restart`). Automated: test/presentation98.test.ts
+(export, checks, Play), SagaLib 214 tests. Since #98 a node whose layout changes the text's width (or font) writes
+its text as AddText after it, and so do the nodes after it that put the game's layout back: Test 97's nodes now
+do too (it has a widened text), so give Test 97 a quick look.
+
+```
+Saga Forge #98 in the editor (EditorScratchpadMod, Quests, "Test 98 - dialog presentation")
+  1. Select "Layouts" › its Wide option's node: Presentation › Layout reads Wide (no picture), "Writes: SF_Layout default · SF_Layout wide"; the mock-up shows the text 990 wide with no picture, the status line "layout: Wide"
+  2. Play from the start: the Hub shows six options and a gray "More..."; More... shows "Comm and bar tests", "What the drawer is", Back; Back (or Esc) the first set again
+  3. Play › Option tools › A slider: a slider "Crew: 1" under the options; drag it to 12, Send them: "12 crew go down: a big team"; Back, set 4: "a small team"
+  4. Option tools › Pictures in tooltips: hover the options in the mock-up: the supplies icon, the broker's portrait, the space bar picture; the ship and the radar visual show a label
+  5. Option tools › Option colours: gray, red, green and light blue options
+  6. Problems: nothing for Test 98 but two "7 options" hints. Set Layouts' Custom node to 6 options (+ Option): "about 5 fit with this custom layout (the options move down about 50)"; remove them (Tall no longer limits options: it grows upward)
+Saga Forge #98 in game (Waypoint 67, Test Range 67, "Test 98 - dialog presentation")
+  7. (a) The Hub: the home picture, six options and a gray "More..."; More... shows two options and "Back"; Esc picks Back and the first set comes back; "What the drawer is" says it was behind More...
+  8. (b) Layouts: Wide (no picture, text 990 wide from its left edge, wrapped at that width from the first line); Back to the layouts; Focus (text towards the middle); Tall (picture back, text taller upward, the options where they were); Cinema (a short band); Custom (200 wider and 100 taller, on both sides, the picture moved right). Each opens on a fresh page; none is cut off at the right
+  9. (b) More...: Font orbitron and Font victor (this text and the next in that font, the layout kept); Comm static (one flicker); The game's layout (everything back, the default font)
+ 10. (c) Banners: the 165 banner, text in its column; "Text across the banner": text 990 wide from its first line; Back: a fresh page, text in its column again; "Text on the right": text and options on the picture column's side; "A banner 248 high"
+ 11. (d) Clearing: two paragraphs of filler; "Clear, keeping…": only the new node's paragraph is left; "Clear with an Action…": an empty page, then the new text (your pick's line is gone too); "A picture that clears the text": the teahouse, earlier text gone, its own paragraph kept
+ 12. (e) Option tools › Option colours: gray, red, green, light blue; picking one comes back here
+ 13. (e) Pictures in tooltips: hover each: the supplies icon after "Supplies keep the fleet running.", the broker's portrait, the Hound after its text, the radar turning, the space bar picture
+ 14. (e) A slider: "Crew" from 1 to 20 under the options; set 12, Send them: "12 crew go down: a big team (10 or more)" with 12 highlighted (not "12.0"); Back, set 3: "a small team"
+ 15. (e) Another prompt: "Your answer is..." above Yes / No; either: "You decide to..." again above Back
+ 16. (e) A long list in pages: three crates a page, Previous / Next, Back on every page; Esc picks Back
+ 17. (f) A visual shown again: the bar; "The officer steps away" (she fades out); "Show the bar again (kept, she stays away)": she stays away, the scene doesn't restart (the light keeps pulsing on); Back; send her away again, "Show the bar afresh": she is back
+ 18. (g) More... › Comm and bar tests › Turn them on. Then at any market, UAF's too (New Aurora or EVA-01), open the comm directory and talk to anyone: their menu has "Test 98 - a layout in this comm": the text in the middle in Victor, a flicker, "Over the comm, you..." above the options; Go on: a cinema band; Back to their menu: their menu with the game's layout, font and "You decide to..." (or no prompt, as the comm had it)
+ 19. (g) The bar at that market: "Test 98 - a stranger with a layout": the 165 banner over the bar, "At the bar, you..."; Look closer: text across, no picture; Back to the bar, Continue: the bar's own picture, options and prompt as its mod made them; also leave the bar from the first node
+ 20. (g) Turn the tests off again (Comm and bar tests › Turn them off): the comm option and the stranger are gone
+ 21. Test 97 (same station): the formats and frames read and wrap as before (their text is now written after the layout reset)
+ 22. starsector.log: no SF_Layout, SF_ClearText, SF_OptionPicture, AddSelector or SF_Visual errors
+```
+
+### Shared plugins: another mod's plugin (CardTableLab's PokerTable)
+
+Content: `test/fixtures/scratch101.ts`, applied by `npx jiti scripts/scratch101.ts`: CardTableLab gets its
+PokerTable described (Saga › Plugins; its export writes `data/sagaforge/plugins.json`), EditorScratchpadMod
+lists Card Table Lab as **optional** and plays "Test 101 - a borrowed card table (CardTableLab)" at Waypoint 67:
+CardTableLab's own quest rebuilt on its Plugin nodes, with its own banner `edi_101_table` (a vanilla bar
+picture, Card Table Lab's `ctl_seat` nested twice, its cards from `set:ctl_deck`), Captain Vey seated by the
+new sit args, Card Table Lab's `ctl_hand` strip shown as it is, and the sit option "Only with Card Table Lab"
+(an "Only without" option says the table is closed). Needs the SagaLib jar and CardTableLab jar built
+2026-12-14 (SagaLib: visuals' modsWith; PokerTable: sit fresh / buyin / n1_* / n2_*). Automated:
+test/sharedplugins.test.ts (13), 962 tests; SagaLib 219 (ContentTests.visualWithModsWithSkippedWhenModOff).
+
+```
+Shared plugins in the editor (EditorScratchpadMod)
+  1. Saga › Plugins (1): "From other mods: Poker table, from Card Table Lab", read-only: its 11 args (values, defaults, meanings), 5 results, 37 keys it writes with samples; the note that its keys belong to Card Table Lab
+  2. Quests › Test 101 › the "sit" Plugin node: Class lastai.cardtable.PokerTable; action, fresh and n1_style are dropdowns; "+ described: n1_person, n2_person, …"; under it "Card Table Lab's plugin (optional in Saga › Mods: guard what runs it with "Only with")". A new Plugin node's class list has "Poker table · from Card Table Lab"; picking it fills the args and the five results (outputs)
+  3. Problems: nothing for Test 101 (no "nothing sets it" for the $global.ctl_* keys, no "isn't in the mod's jars")
+  4. Select "A new hand": the mock-up shows Vey's table: the pirate bar, "THE CAPTAIN'S TABLE", pot 150, two Card Table Lab seats (portrait, name, chips, two card backs), three board cards, your two cards and "950 chips · ace high"; Card Table Lab's "Your hand" strip in the text
+  5. Take "Only with Card Table Lab" off the intro's "Sit down with Captain Vey" option (its More...): Problems warns on the Plugin nodes (Card Table Lab is optional and nothing guards them); undo. In Saga › Mods remove Card Table Lab: an error "Runs Card Table Lab's plugin lastai.cardtable.PokerTable …" with Add as required / Add as optional; undo
+  6. Visuals › edi_101_table: its seats show Card Table Lab's seat; + Layer › a visual offers "A seat at the table … · from Card Table Lab"; an image field suggests set:ctl_deck/ (image set from Card Table Lab)
+  7. Export (nothing should change if the script ran last): IMAGE_CREDITS.csv has two "(referenced)" rows for Card Table Lab's card pictures ("not copied; shown by edi_101_table"); data/sagaforge/visuals/EditorScratchpadMod_visuals.json: edi_101_table has "modsWith": ["CardTableLab"]; mod_info.json gets no dependency (optional)
+Shared plugins in game, Card Table Lab enabled (Waypoint 67, Test Range 67)
+  8. (a) "Test 101 - a borrowed card table (CardTableLab)": the pirate bar, Vey's text, options "Sit down with Captain Vey (490 chips)" and Leave; no "dealer droid is missing"
+  9. (a) Sit down: 490 credits go, "You buy in for 490 chips"; Vey's table banner: the left seat "Captain Vey" with a pirate portrait, the right a random opponent, the board, your cards, your chips; Card Table Lab's hand strip in the text
+ 10. (b) Play a few hands (Call / Raise / Fold): the seats' actions, FOLDED / WINNER, cards turning at the showdown, the result line on the banner
+ 11. (c) After a hand: "(test) Walk away without cashing out" (back to Vey's first page). Go to Card Table Lab's own table (The Green Table, Felt system) and "Buy in": it goes on with Vey's game (same chips and opponents): the keys are shared, as documented
+ 12. (c) Back at Waypoint 67, Sit down with Captain Vey: "You cash out N chips" first (sit fresh=true), then a new game with Vey
+ 13. (d) Cash out: your chips come back as credits
+     Run 1 (2026-12-14): 8-13 passed; found: on Leave the station menu showed the conversation's bar picture again, at another size (SagaLib had saved the picture at its first panel, by then the bar). Fixed: SF_Visual save before the conversation's own first picture (SagaLib jar rebuilt, scratchpad re-exported). Retest:
+ 13b. (d) Cash out, Leave: the station menu shows Waypoint 67's own picture (the orbital station), as before the conversation; also Leave from the first page (no table) and from "Closed"
+     Run 2 (2026-12-14): the station's picture came back, but nearly 4:3 (also from the first page). Cause: the game's showVisualPanel resizes the picture on screen, and SF_Layout default called it on every node. Fixed in SagaLib (only undoes its own hide); jar rebuilt. Retest 13b, plus:
+ 13c. Test 101: the first page's bar picture and the station picture on the way out are both the usual wide 480 x 300 (as when docking)
+ 13d. Test 98 (layouts): Wide hides the picture; Back and Tall bring it back at its usual size; leaving Test 98 the station picture is as when docking
+     Run 3 (2026-12-14): 13b-13d passed (the station picture comes back right, at its usual size).
+Shared plugins in game, Card Table Lab disabled (a NEW game started without it: a save with Felt in it may not load without the mod)
+ 14. (e) Waypoint 67, Test 101: only "The dealer droid is missing (Card Table Lab isn't enabled)" and Leave; picking it: "No droid, no game", Leave
+ 15. (e) starsector.log: "[SagaLib] skipped visual edi_101_table: needs CardTableLab (not enabled)" (info); no nesting error for ctl_seat, no SF_RunPlugin error, no other SagaLib error
+     Run 3 (2026-12-14, new game without Card Table Lab): 14-15 passed (the log line is there; "86 visuals … 0 errors").
+     Editor steps 1-7 passed (2026-12-14). The list is complete.
+```
+
+### Task #100: the Menus page (S4)
+
+Content: `test/fixtures/scratch100.ts`, applied to mods\EditorScratchpadMod by `npx jiti scripts/scratch100.ts`
+(Saga Forge's own save and export; the #96 hand-written menus `edi96_shop` / `edi96_log`, #97, Test 98 and 99
+stay). Waypoint 67, Test Range 67: "Test 100 - menus (made in Saga Forge)": the #96 exchange and log made on
+the Menus page and opened by Open menu nodes. Its exchange exports the same offers and currency as the
+hand-written `edi96_shop.json`, its log the same pages (test/menus100.test.ts checks both). The hand-written
+ones ("Menus" under the #96 demo) are still at the same station, to compare. Needs the SagaLib jar built
+2026-12-14 (SF_Menu's trigger argument, the menus' labels). Automated: test/menus100.test.ts (export, rules,
+Play, checks, translation keys, translated card titles), 944 tests; SagaLib 217.
+
+**Run 1 (2026-12-14):** editor steps 1-6 passed; the one finding was the Play menu (step 5): capped at 760 px
+and at the dialog preview's height, it was cut off and scrolled while the dock had room. It now fills the dock
+and scales to fit (never larger than its own size). In-game steps 7-13 passed with no issues. **The #100 list has passed.**
+
+```
+Saga Forge #100 in the editor (EditorScratchpadMod)
+  1. Menus page: two menus, "Test Range Exchange (made in Saga Forge)" (5 offers) and "Recovered log: Test Range 67 (made in Saga Forge)" (3 pages); the exchange's preview: the slides visual left, its text under it, five offers with icons, grey "Costs ..." lines, every button "Not enough scrip" or "Missing items" (an empty wallet)
+  2. Exchange: tick Try it (wallet 10): take Ration crates three times: the wallet drops by 2 each time, "(2 left)" ... then "Sold out"; Reset puts it back
+  3. Log: the preview shows Day 1 with the officer visual; Show on page 3: no picture, the text full width; the buttons read "< Back a day", "Next day >", "Entry 3 / 3", "Put it away"; Button texts (4 changed)
+  4. Quests › Test 100: three "Open menu" nodes (orange); select "The exchange": Menu = the exchange, Edit... opens it on the Menus page; Exported as shows SF_Menu edi_100_shop edi_100_open_shop_closed and the two closing rules
+  5. Play: Exchange menu: "You are given 3 scrip", the exchange over the dialog; take Light machine guns and Ration crates (scrip 3 -> 0, Variables show the counters); Close: "You leave the exchange. Offers taken this visit: 2. Scrip left: 0."
+  6. Play: Document reader, Close: "You put the log away."; Document reader (no way on), Close: the same five options stay, nothing printed
+Saga Forge #100 in game (Waypoint 67, Test Range 67, "Test 100 - menus (made in Saga Forge)")
+  7. (a) Exchange menu (first time): "You are given 3 scrip to start with.", then the exchange: title, "You have 3 scrip" at the right, the slides picture, the text with your name, five offers as in step 1 of the editor
+  8. (a) Take Light machine guns: "You have 2 scrip", a "Gained 2 × Light Machine Gun" line in the dialog under it (scrip changes silently: it is a number in memory); Take Ration crates: "(2 left)"; Close (or Escape): "You leave the exchange. Offers taken this visit: 2. Scrip left: 0."
+  9. (b) Exchange menu again, Close without taking anything: "You leave the exchange without taking anything. Scrip left: 0."
+ 10. (c) Fill my scrip up to 10, Exchange menu: take Ration crates until "Sold out" (3 lots in all, counting step 8), the Hound once ("Sold out" after), a Hand in supplies (with 10 supplies in the cargo; else "Missing items"); Close: the count of offers taken this visit
+ 11. (d) Document reader: "Recovered log: ... (made in Saga Forge)", Day 1 with the officer picture, your name in the text; the buttons "< Back a day" (greyed), "Next day >", "Entry 1 / 3", "Put it away"; the arrow keys turn the pages; Day 30 has no picture; Escape: "You put the log away."
+ 12. (e) Document reader (no way on): read, Escape: nothing printed, the same options are still there
+ 13. (f) Compare with the #96 "Menus" (hand-written) at the same station: the same look and behaviour (the made-in-the-editor log has its own button words); starsector.log: no SF_Menu or menus errors
+Pages that give and act (added after run 1: the pirate-log scenario) — ALL PASSED 2026-12-14 (editor and in game)
+ 14. Editor, Menus, the log: page 2 (Day 12) Gives: a button "Extract the schematics" / "Schematics extracted", Paragon and Hellbore Cannon blueprints; page 3 (Day 30) Gives 5,000 credits when first read, When first read: set $global.edi_100_coords. Tick Try it: Show page 2, press the button: it greys to "Schematics extracted"; Show page 3: "Recovered: 5,000 credits" on the page
+ 15. Editor, Quests, Test 100, Play: Document reader, turn to Day 30: "Gained 5,000¢" under the log, "Recovered: 5,000 credits" on the page; Close: the hub now offers "Follow the coordinates from the log"
+ 16. (g) In game, Document reader, Day 12: "On this page: Paragon blueprint, Hellbore Cannon blueprint" and the button "Extract the schematics"; press it: two "Gained" lines under the log, the button greyed "Schematics extracted"; both blueprint items are in the cargo
+ 17. (h) Turn to Day 30: "Gained 5,000 credits" under the log, "Recovered: 5,000 credits" on the page; Escape: "You put the log away.", and the hub offers "Follow the coordinates from the log"; pick it: the coordinates text
+ 18. (i) Read the log again: Day 12's button stays greyed, Day 30 gives nothing more
+Blueprints for sale (added after run 1) — ALL PASSED 2026-12-14 (editor and in game)
+ 19. Editor, Menus, the exchange: the last offer "Salvaged schematics" (3 scrip, stock 1) lists Enforcer and Broadsword blueprints (a blueprint picker under Gives items); the preview shows the blueprint icon and "Costs 3 scrip for Enforcer blueprint, Broadsword blueprint  (1 left)"
+ 20. (j) In game, Exchange menu (top up scrip if needed): the same offer and line with the blueprint icon; take it: two "Gained" lines under the menu, the button "Sold out", 3 scrip gone; both blueprint items are in the cargo and can be learned
+```
+
+### Task #99: option cards and card dialogs (S3)
+
+Content: `test/fixtures/scratch99.ts`, applied to mods\EditorScratchpadMod by `npx jiti scripts/scratch99.ts`
+(Saga Forge's own save and export; the #96 hand-written game `edi96cg_*`, #97 and Test 98 stay). Waypoint 67,
+Test Range 67: "Test 99 - card game (made in Saga Forge)", the #96 card game rebuilt with Dialog nodes, a card
+set, "+ Branch on the result" and Action steps; its card set exports identical to the hand-written
+`edi96cg_cards.json` (ids aside; test/cards99.test.ts checks it). The hand-written game ("SagaLib card game
+test") is still at the same station, to compare. Needs the SagaLib jar built 2026-12-04 (card titles laid out by
+SagaLib, one label a line, with titleAlign / detailAlign, from the top of the room; jar rebuilt 2026-12-14). Automated: test/cards99.test.ts
+(export, checks, card text in the game's fonts, the title layout, Fit, the reveal, Play), 924 tests; SagaLib 215.
+
+**Run 1 (2026-12-04):** steps 1-5 passed. (e) showed the game's paragraph label places a title as one block
+(lines all from its left edge, about 10 px inside each side, a too-long one spilling above and below), so
+SagaLib now lays titles out itself and (e) has three sets, one per alignment. Then: other UI sizes (the user).
+
+**Run 2 (2026-12-04):** steps 6-12 passed; the alignments worked, but "Ace of Spades" wrapped where the
+editor expected one line: the game measures a letter as xoffset + xadvance (read from its font renderer),
+now the editor's measure too. Leaving the table left the banner over the station's menu: SagaLib now saves
+the picture before its first panel and the export writes `SF_Visual restore` on the way out (SagaLib jar
+rebuilt; Test 97 and 98's exits got it too).
+
+**Run 3 (2026-12-04):** steps 8, 14, 15 passed; 13: left / centre / right worked, but the vertical placements
+looked inconsistent (two of the three titles overflow their room, and each placement sends the extra a
+different way). The user (2026-12-14) dropped middle and bottom: titles always start at the top of their
+room; Title room › Fit (and a fix in Problems) grows the room; (e) is now four sets, the last one fitted.
+
+**Run 4 (2026-12-14):** step 13 passed (screenshots of all four sets: every title starts on one line under
+the pictures; centre, left and right per line; the fitted set's pictures shrink to 47 px of room and every
+title ends inside its card). Step 6 (editor) passed too, and step 16: at 165% UI scale the cards looked and acted exactly the
+same. **The #99 list has passed.**
+
+```
+Saga Forge #99 in the editor (EditorScratchpadMod, Quests, "Test 99 - card game (made in Saga Forge)")
+  1. The chart: "Card dialog · The hand" (4 cards, face down, replace mode) with its options into "Branch · The cards" (Win, Tie, otherwise)
+  2. Select The hand: Cards section: Card stage, 990 × 220, card width 104, title room 40, stretch, detail line, replace mode; the orange one-off note; Face-down cards with 25 cards in the deck; "Titles at their real size" shows Face down and the deck's longest title, none in red
+  3. The mock-up under the chart: the banner, three card backs and the ace (greyed: locked), no options but "1. Fold"; hover the ace: its reason on the detail line (locked, so no glow)
+  4. Play: Deal a hand: only Fold in the list; click a face-down card: "Your card: …" and "The house turns over … and …", Variables shows $global.edi_99_result / _title / _value, then Win, Lose or Tie and the menu again
+  5. Play: Slip an ace up your sleeve, Deal: the ace is no longer grey; hover it: the glow in the banner; click it: "Your card: Ace of Spades.", the ace's text, and the sleeve is empty again
+  6. Select "Card titles: centre": Cards › Titles reads center, 4 (no vertical choice); Title room 40 with a "Fit (47)" button; "Titles at their real size": "Ace of / Spades" + "a spade" and "The Seven of / Spades, well / thumbed" start at the top of the room and run down past it in red, "Illicit little / lilies" fits; two warnings, each with "Grow the title room to 47 px" in Problems. "Card titles: room fitted": no warnings, nothing red
+Saga Forge #99 in game (Waypoint 67, Test Range 67, "Test 99 - card game (made in Saga Forge)"), next to "SagaLib card game test" (#96)
+  7. (a) The table: the 165 banner over the bar, the bartender's line; Deal a hand, Slip an ace up your sleeve, Card titles (a check), Leave the table (Esc)
+  8. (b) Deal a hand: the stage covers the text, three cards dealt in face down plus the greyed ace; only "1. Fold" in the list; hover a card: it lifts, the detail line "Face down: Pick a card. The highest of the three wins."; hover the ace: "Ace of Spades: you'd need an ace up your sleeve first", no glow
+  9. (b) Click a card: it turns over, the others after it; then "Your card: X." and "The house turns over Y and Z." with the right result (Win: the glass; Lose: "Better luck next hand."; Tie: "A draw"), the banner and the text under it again, and the menu
+ 10. (b) Deal again, Fold (or Esc): "You push the cards back across the table.", the text under the banner, the menu
+ 11. (c) Slip an ace up your sleeve, Deal: the ace is lit; hover it: the red glow in the banner; click it: it wins ("Your card: Ace of Spades."), his "Funny. I don't remember dealing that one." line; the menu offers "Slip an ace…" again (the sleeve is empty)
+ 12. (d) Compare with "SagaLib card game test" (the #96 game) at the same station: the same look, timing and texts
+ 13. (e) Card titles (a check), four sets of the same three cards under the banner (104 wide), "Next" between them. In every set every title starts on the same line, just under the pictures: "Ace of / Spades" with "a spade" under it; "Illicit little / lilies"; "The Seven of / Spades, well / thumbed". 1 of 4, centre (40 px room): each line centred on its own; the Ace and the Seven run down past the card; the detail line centred. 2 of 4, left: the same at the left, the detail line at the left. 3 of 4, right: the same at the right, the detail line at the right. 4 of 4, room fitted (47 px): centred, and every title ends inside its card. Click a card in any: its title is the printed pick, then "A title card picked"
+ 14. Leave the table (from the table, and once from a title set via Back to the table): the banner goes, the station's own picture is back with its menu, the text sits in its usual place; starsector.log: no SF_Cards or visuals errors
+ 15. Test 97 and Test 98 (the same station): leave each after a visual or banner: the station's picture comes back (they got the same fix)
+UI sizes other than 100% (the user)
+ 16. Steps 8 and 13 at another UI size: titles wrap and align as in step 13, the detail line fits, the cards and stage sit where they did at 100%
 ```
 
 ## Workflow checks (task #36)

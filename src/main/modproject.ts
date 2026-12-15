@@ -20,12 +20,16 @@ import { NEX_CONFIG_DIR, NEX_PLAN } from '../shared/nexconfig'
 import { RESEARCH_PLAN } from '../shared/research'
 import { modJars } from './jars'
 import type { NodeGroupDef } from '../shared/nodegroups'
+import crypto from 'node:crypto'
+import { imageDims, type OriginalFileInfo } from '../shared/originals'
 
 const slash = (p: string) => p.replace(/\\/g, '/')
 
 /** Shared files the exporter may change (owned blocks / merged keys), read so the UI can plan writes. */
 export const SHARED_FILES = [
   'mod_info.json',
+  // images plan: the credits record Export writes
+  'IMAGE_CREDITS.csv',
   'data/campaign/rules.csv',
   'data/campaign/person_missions.csv',
   'data/campaign/bar_events.csv',
@@ -124,6 +128,19 @@ export async function loadProject(cache: IndexCache, src: SourceInfo): Promise<P
   const eventsRaw = await readJson<Record<string, unknown>>('sagaforge/events.json')
   const progressRaw = await readJson<Record<string, unknown>>('sagaforge/progress.json')
   const bountiesRaw = await readJson<Record<string, unknown>>('sagaforge/bounties.json')
+  const visualsRaw = await readJson<Record<string, unknown>>('sagaforge/visuals.json')
+  const menusRaw = await readJson<Record<string, unknown>>('sagaforge/menus.json')
+  const pluginsRaw = await readJson<Record<string, unknown>>('sagaforge/plugins.json')
+  const originalsRaw = await readJson<Record<string, unknown>>('sagaforge/originals.json')
+  // Images plan: every file in sagaforge/originals as it is now (its size from the header, a checksum)
+  const originalFiles: Record<string, OriginalFileInfo> = {}
+  for (const f of await walk(path.join(dir, 'sagaforge', 'originals'), ['.png', '.jpg', '.jpeg', '.gif', '.webp'])) {
+    try {
+      const bytes = await fsp.readFile(f)
+      const d = imageDims(bytes)
+      if (d) originalFiles[slash(path.relative(dir, f))] = { ...d, hash: crypto.createHash('sha1').update(bytes).digest('hex') }
+    } catch { /* unreadable: Problems reports the original as missing */ }
+  }
 
   // The mod's own faction files: a path that an earlier source defines is an override.
   const factions: FactionFile[] = []
@@ -192,6 +209,13 @@ export async function loadProject(cache: IndexCache, src: SourceInfo): Promise<P
     ...(nexRaw?.player && typeof nexRaw.player === 'object' && !Array.isArray(nexRaw.player) ? { nexerelinPlayer: nexRaw.player as never } : {}),
     ...(researchRaw ? { research: { techs: (Array.isArray(researchRaw.techs) ? researchRaw.techs : []) as never, factions: (researchRaw.factions && typeof researchRaw.factions === 'object' && !Array.isArray(researchRaw.factions) ? researchRaw.factions : {}) as never } } : {}),
     nodeGroups,
+    visuals: (Array.isArray(visualsRaw?.visuals) ? visualsRaw.visuals : []) as never,
+    imageSets: (Array.isArray(visualsRaw?.imageSets) ? visualsRaw.imageSets : []) as never,
+    menus: (Array.isArray(menusRaw?.menus) ? menusRaw.menus : []) as never,
+    plugins: (Array.isArray(pluginsRaw?.plugins) ? pluginsRaw.plugins : []) as never,
+    originals: (Array.isArray(originalsRaw?.originals) ? originalsRaw.originals : []) as never,
+    ...(originalsRaw?.optimized && typeof originalsRaw.optimized === 'object' && Array.isArray((originalsRaw.optimized as { files?: unknown }).files) ? { optimized: originalsRaw.optimized as never } : {}),
+    originalFiles,
     factions, releases, files, errors
   }
 }
@@ -219,6 +243,19 @@ export function modPath(modDir: string, rel: string): string {
 }
 
 /**
+ * Whether the game index (gameindex.ts) reads this mod file, so writing it needs a re-index. The
+ * index reads only sagaforge/project.json of the plan files (unexported illustrations); the other
+ * plan files, the originals and backups are the editor's alone, and images are looked up on disk.
+ * Re-indexing every mod takes about a second of the main process (the window stops answering), so
+ * a Save that only wrote plan files (moving a crop, say) skips it.
+ */
+export function indexReads(rel: string): boolean {
+  const p = slash(rel)
+  if (p === 'sagaforge/project.json') return true
+  return !p.startsWith('sagaforge/') && p !== 'IMAGE_CREDITS.csv'
+}
+
+/**
  * Files the writer may delete (always inside the active mod, and still through the write guard):
  * the editor's plan files (`sagaforge/`), the mod's own faction files, and the files Export
  * generates for SagaLib (`data/sagaforge/`, `data/config/sagaforge/`), so that content deleted or
@@ -229,7 +266,7 @@ export function removable(rel: string): boolean {
   if (p.split('/').some((s) => s === '..' || s === '')) return false
   // #63: a Nexerelin config Export wrote for a faction that no longer has one (only ids it wrote: project.exported.nexerelin)
   return p.startsWith('sagaforge/') || /^data\/world\/factions\/[^/]+\.faction$/.test(p) || /^data\/config\/exerelinFactionConfig\/[^/]+\.json$/.test(p) ||
-    /^data\/sagaforge\/.+\.(json|csv)$/.test(p) || /^data\/config\/sagaforge\/[^/]+\.csv$/.test(p)
+    /^data\/sagaforge\/.+\.(json|csv)$/.test(p) || /^data\/config\/sagaforge\/[^/]+\.csv$/.test(p) || p === 'IMAGE_CREDITS.csv'
 }
 
 /**

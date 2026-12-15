@@ -1,5 +1,5 @@
 {
- "gameVersion": "0.98.5a-RC5",
+ "gameVersion": "0.98.5a-RC10",
  "extends": "0.98a-RC8",
  "_about": "Changes from 0.98a to 0.98.5a, merged onto 0.98a.json. Built by scripts/build-defs-0985a.cjs from the 0.98.5a API sources and game data; see docs/GAME-0.98.5a-ASSESSMENT.md (R3).",
  "ruleCommands": [
@@ -167,6 +167,7 @@
        "mercLeaves",
        "checkOfficerComplaints",
        "officerLeaves",
+       "makeNonStoryCritical",
        "makeUnimportant",
        "makeImportant",
        "giveStorage",
@@ -743,7 +744,7 @@
   },
   {
    "name": "DEVnortiaOptions",
-   "summary": "Content trigger fired from other rules with FireBest/FireAll (7 vanilla rules)."
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (8 vanilla rules)."
   },
   {
    "name": "DEVplayerColonyOptions",
@@ -886,12 +887,16 @@
    "summary": "Content trigger fired from other rules with FireBest/FireAll (11 vanilla rules)."
   },
   {
+   "name": "IscareReceiveCommsID",
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (1 vanilla rule)."
+  },
+  {
    "name": "KDaudienceIntro",
    "summary": "Content trigger fired from other rules with FireBest/FireAll (8 vanilla rules)."
   },
   {
    "name": "kdKantaAudienceHubOpts",
-   "summary": "Content trigger fired from other rules with FireBest/FireAll (8 vanilla rules)."
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (7 vanilla rules)."
   },
   {
    "name": "KOjoveOwe100kOpts",
@@ -915,7 +920,7 @@
   },
   {
    "name": "LeoToOwnColonyOpts",
-   "summary": "Content trigger fired from other rules with FireBest/FireAll (5 vanilla rules)."
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (6 vanilla rules)."
   },
   {
    "name": "LGKillFleet2Hail",
@@ -934,6 +939,14 @@
    "summary": "Content trigger fired from other rules with FireBest/FireAll (8 vanilla rules)."
   },
   {
+   "name": "locrlfOfferTextBar2opts",
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (3 vanilla rules)."
+  },
+  {
+   "name": "locrlfOfferTextContact2opts",
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (3 vanilla rules)."
+  },
+  {
    "name": "NGCSelectDifficulty",
    "summary": "Content trigger fired from other rules with FireBest/FireAll (2 vanilla rules)."
   },
@@ -948,6 +961,10 @@
   {
    "name": "PersonnelOfficerPicksMade",
    "summary": "Content trigger fired from other rules with FireBest/FireAll (1 vanilla rule)."
+  },
+  {
+   "name": "PKpatherTurnInOptions",
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (4 vanilla rules)."
   },
   {
    "name": "PostSDRachillesTalk2Opts",
@@ -1135,7 +1152,7 @@
   },
   {
    "name": "SD7SfortunaAndradaDesOpts",
-   "summary": "Content trigger fired from other rules with FireBest/FireAll (6 vanilla rules)."
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (5 vanilla rules)."
   },
   {
    "name": "SD7SfortunaAskYaribayOpts",
@@ -1451,7 +1468,7 @@
   },
   {
    "name": "SD7StestOpts",
-   "summary": "Content trigger fired from other rules with FireBest/FireAll (12 vanilla rules)."
+   "summary": "Content trigger fired from other rules with FireBest/FireAll (13 vanilla rules)."
   },
   {
    "name": "SD7StriDecryptFeeHubOpts",

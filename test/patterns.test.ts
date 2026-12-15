@@ -45,10 +45,10 @@ describe('protected quest wreck', () => {
     e.set('$id', 'vgc_convoy_wreck')
     expect(e.fireBest('OpenInteractionDialog')?.row.id).toBe('vgc_convoy_wreck_lock_offer')
     expect(e.view.options.map((o) => o.id)).toEqual(['defaultLeave'])
-    // at the Lost Convoy's "search" step its arrival rule (score 1000) answers instead
+    // at the Lost Convoy's "board" step (#101: after the ambush) its arrival rule (score 1000) answers instead
     e.view = emptyView()
     e.set('$global.vgc_lost_convoy_state', 'active')
-    e.set('$global.vgc_lost_convoy_step', 'search')
+    e.set('$global.vgc_lost_convoy_step', 'board')
     expect(e.fireBest('OpenInteractionDialog')?.row.id).toMatch(/^vgc_lost_convoy_/)
   })
 

@@ -224,6 +224,16 @@ describe('#77 checks', () => {
     // researched from the start on purpose: no warning
     expect(researchProblems(ctx(m)).some((x) => x.key === 'techtier0:rsv_tech_basics')).toBe(false)
   })
+  it('costs: VoK\'s own items are known without AoTD installed (release prep #90); other unknown items warn', () => {
+    const m = SEVENTYSEVEN_A.model()
+    tech(m, 'rsv_tech_vault').items = [{ id: 'research_databank', qty: 3 }, { id: 'aotd_tenebrium', qty: 1 }, { id: 'nope_item', qty: 1 }]
+    const c = ctx(m)
+    c.index = { ...index, items: [] } as unknown as GameIndex
+    const keys = researchProblems(c).map((p) => p.key)
+    expect(keys).not.toContain('techitem:rsv_tech_vault:research_databank')
+    expect(keys).not.toContain('techitem:rsv_tech_vault:aotd_tenebrium')
+    expect(keys).toContain('techitem:rsv_tech_vault:nope_item')
+  })
 })
 
 describe('#77 Play', () => {

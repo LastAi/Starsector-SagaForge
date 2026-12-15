@@ -53,7 +53,7 @@
       if (conds && !confirm(`${conds} item${conds === 1 ? ' has' : 's have'} "Only with / Only without ${r.name}". Those conditions are kept but only optional mods should have them (Problems lists them). Go on?`)) return
     }
     project.change((mm) => {
-      const l = (mm.project.mods ??= [])
+      const l = (mm.project.mods ??= [], mm.project.mods)
       const i = l.findIndex((x) => x.id === r.id)
       if (use === 'none') { if (i >= 0) l.splice(i, 1); return }
       if (i >= 0) l[i].use = use
@@ -64,7 +64,7 @@
   // #76 (PLAN.md §10.8): mods no player runs together with this one (built-in pairs greyed, "known")
   function addNever(id: string, other: string) {
     if (!other) return
-    project.change((mm) => { const x = mm.project.mods?.find((y) => y.id === id); if (!x) return; const l = (x.neverWith ??= []); if (!l.includes(other)) l.push(other) })
+    project.change((mm) => { const x = mm.project.mods?.find((y) => y.id === id); if (!x) return; const l = (x.neverWith ??= [], x.neverWith); if (!l.includes(other)) l.push(other) })
   }
   function removeNever(id: string, other: string) {
     project.change((mm) => {

@@ -37,7 +37,7 @@
     const p = m.project.prefix
     const id = uniqueId(`${p}${type === 'Header' ? 'header' : type === 'Text' ? 'text' : 'setting'}`, list.map((s) => s.id))
     const tab = cur?.tab
-    project.change((mm) => { (mm.project.settings ??= []).splice(idx >= 0 ? idx + 1 : list.length, 0, { id, label: LABEL[type], type, tooltip: '', ...DEFAULTS[type], ...(tab ? { tab } : {}) } as SettingDef) })
+    project.change((mm) => { (mm.project.settings ??= [], mm.project.settings).splice(idx >= 0 ? idx + 1 : list.length, 0, { id, label: LABEL[type], type, tooltip: '', ...DEFAULTS[type], ...(tab ? { tab } : {}) } as SettingDef) })
     app.selected.setting = id
   }
   /** Until something reads it, a setting's id follows its label. */

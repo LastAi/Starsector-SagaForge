@@ -15,7 +15,9 @@ list in [Saga › Mods](saga.md#mods) (factions, items, conditions, industries, 
 drop groups); a condition outside a dialog that can never be true (`$person` in a world event); a
 token that isn't filled where it is used (market tokens in a comm link); an Arrive straight after an
 Encounter's outcome; an option label that ends in a quote mark (the game drops it); a Plugin node
-whose class isn't in the mod's jars; an inactive encounter or named fleet something still uses; a
+whose class isn't in the mod's jars (or another mod's plugin whose mod isn't listed); a long option list
+that needs pages; a card title too long for its card; a visual's layer past its edge; a menu offer that
+gives nothing; a crop that wants more detail than its original has; an inactive encounter or named fleet something still uses; a
 version for a setting that isn't marked for versions; a hail without a comm-link dialog.
 
 ![The Problems tab of Heliopolis: nothing to fix; its notes are under Info, hidden by default](../img/problems.png)
@@ -46,6 +48,10 @@ object and part, or a file). Under the message:
   on a Link node, *Add it to existing saves* on a new system);
 - **Open** jumps to the place on its tab (the quest node, the flag, the pool …);
 - **Ignore…** hides a problem you have checked and decided is fine. Errors can't be ignored.
+
+**Alike problems are grouped:** three or more of the same level and area whose messages differ only
+in names, keys or numbers show as one row ("18 alike"). Click it to open the list; **Ignore all…**
+ignores them together.
 
 Ignored problems are listed at the bottom (*N ignored*), each with its reason and **Stop
 ignoring**. The reasons are kept in `sagaforge/project.json`, so they travel with the mod.

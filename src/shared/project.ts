@@ -9,6 +9,8 @@ import type {
 } from './model'
 import type { ResearchPlan } from './research'
 import type { NodeGroupDef } from './nodegroups'
+import type { VisualDef } from './visuals'
+import type { ImageOriginal, OriginalFileInfo } from './originals'
 
 export type { ReleaseSnapshot }
 
@@ -73,6 +75,20 @@ export interface ProjectState {
   research?: ResearchPlan
   /** #67 U43: copies of the node groups the mod uses (sagaforge/nodegroups/*.group.json); missing = none. */
   nodeGroups?: NodeGroupDef[]
+  /** #97: plugin classes described once (Saga › Plugins, sagaforge/plugins.json); missing = none. */
+  plugins?: import('./plugins').PluginDef[]
+  /** #97: the mod's visuals (sagaforge/visuals.json, SagaLib 1.5); missing = none. */
+  visuals?: VisualDef[]
+  /** Images plan: originals, crops and batches (sagaforge/originals.json); missing = none. */
+  /** #100: the mod's special menus (sagaforge/menus.json, SagaLib 1.5); missing = none. */
+  menus?: import('./menus').MenuDef[]
+  /** Dynamic visuals: image sets (sagaforge/visuals.json). */
+  imageSets?: import('./visuals').ImageSetDef[]
+  originals?: ImageOriginal[]
+  /** Images plan: the optimized packing across originals (sagaforge/originals.json "optimized"); missing = none. */
+  optimized?: import('./optimize').OptimizedPlan
+  /** Images plan: each file in sagaforge/originals as it is on disk now (size, checksum), by mod path; missing = not read. */
+  originalFiles?: Record<string, OriginalFileInfo>
   /** The mod's own .faction files (additions and overrides). */
   factions: FactionFile[]
   releases: ReleaseSnapshot[]

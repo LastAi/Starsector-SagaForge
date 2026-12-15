@@ -24,6 +24,15 @@
       "renamedFrom": []
     },
     {
+      "id": "board",
+      "title": "Board the convoy",
+      "journal": "The pirates are dealt with. Board the convoy's lead freighter and recover its black box.",
+      "nextStep": "Board the convoy wreck",
+      "marker": "vgc_convoy_wreck",
+      "kind": "normal",
+      "renamedFrom": []
+    },
+    {
       "id": "return",
       "title": "Report to Reyes",
       "journal": "You found the convoy. Bring the black box to Commodore Reyes on Haven Station.",
@@ -183,6 +192,13 @@
       "x": 980,
       "y": 60,
       "encounter": "vgc_belt_ambush"
+    },
+    {
+      "id": "boarding",
+      "type": "stage",
+      "x": 1220,
+      "y": -120,
+      "stage": "board"
     },
     {
       "id": "arrive",
@@ -423,7 +439,7 @@
       "id": "e9",
       "from": "ambush",
       "handle": "defeated",
-      "to": "arrive"
+      "to": "boarding"
     },
     {
       "id": "e10",
@@ -434,6 +450,12 @@
     {
       "id": "e11",
       "from": "bluffed",
+      "handle": "next",
+      "to": "boarding"
+    },
+    {
+      "id": "e11b",
+      "from": "boarding",
       "handle": "next",
       "to": "arrive"
     },

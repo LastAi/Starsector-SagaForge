@@ -5,6 +5,8 @@
  * its runtime files a translator gets (only what the player reads), the CSV, and the state and
  * checks of each line.
  */
+import { cardWidthOf, setDefaults, titleFit, type CardFonts, type RuntimeCardSet } from './cards'
+import type { NodeCards } from './model'
 import type { ModModel } from './serialize'
 import type { RuleStrings } from './export/texttokens'
 import { descriptionRows } from './export/items'
@@ -57,7 +59,10 @@ const VISIBLE: Record<string, RegExp[]> = {
   scatter: [/^entity\.name$/],
   events: [/^entries\[[^\]]+\]\.news\.(title|text)$/],
   progress: [/^name$/, /^stages\[[^\]]+\]\.(title|text)$/, /^factors\[[^\]]+\]\.desc$/],
-  strings: [/^rules\./, /^items\.[^.]+\.(name|desc)$/, /^descriptions\./, /^factions\./]
+  strings: [/^rules\./, /^items\.[^.]+\.(name|desc)$/, /^descriptions\./, /^factions\./],
+  // #100 (E8): menus (title, text, the currency's name, offers, pages, button texts) and the cards of card sets
+  menu: [/^title$/, /^text$/, /^currency\.name$/, /^offers\[[^\]]+\]\.(name|text)$/, /^pages\[[^\]]+\]\.(title|text|gift\.button|gift\.taken)$/,/^labels\.[A-Za-z]+$/],
+  visuals: [/^cards\[[^\]]+\]\.cards\[\d+\]\.(title|text|detail|locked)$/, /^cards\[[^\]]+\]\.reveal\.(say|sayOthers)$/, /^cards\[[^\]]+\]\.reveal\.deck\[\d+\]\.title$/]
 }
 
 export interface TranslationEntry { key: string; context: string; original: string; source: string }
@@ -104,6 +109,27 @@ export function contextOf(type: string, id: string, path: string): string {
     if (n) return `${n[1] === 'items' ? 'Item' : n[1] === 'descriptions' ? 'Description' : 'Faction'} ${n[2]} › ${n[3]}`
   }
   const kind: Record<string, string> = { quest: 'Quest', people: 'People', system: 'Location', encounter: 'Encounter', scatter: 'Scatter', events: 'World events', progress: 'Progress event' }
+  // #100: where a menu's or a card's text shows
+  if (type === 'menu') {
+    const lb = /^labels\.(.+)$/.exec(path)
+    if (lb) return `Menu ${id} › button text "${lb[1]}" (keep the words in braces)`
+    const pg = /^pages\[([^\]]+)\]\.(title|text|gift\.button|gift\.taken)$/.exec(path)
+    if (pg) {
+      const what = pg[2] === 'gift.button' ? "the gift's button" : pg[2] === 'gift.taken' ? "the gift's button once taken" : pg[2]
+      return `Menu ${id} › page ${/^\d+$/.test(pg[1]) ? Number(pg[1]) + 1 : pg[1]} › ${what}${pg[2] === 'text' ? ' (a blank line starts a paragraph)' : ''}`
+    }
+    return `Menu ${id} › ${seg(path)}`
+  }
+  if (type === 'visuals') {
+    const c = /^cards\[([^\]]+)\]\.(.+)$/.exec(path)
+    if (c) {
+      const card = /^cards\[(\d+)\]\.(.+)$/.exec(c[2])
+      if (card) return `Card set ${c[1]} › card ${Number(card[1]) + 1} › ${card[2]}${card[2] === 'title' ? ' (must fit the card: check it on the card set)' : ''}`
+      const deck = /^reveal\.deck\[(\d+)\]\.title$/.exec(c[2])
+      if (deck) return `Card set ${c[1]} › deck card ${Number(deck[1]) + 1} › title (shown when the card is turned over)`
+      return `Card set ${c[1]} › ${c[2].replace(/^reveal\./, 'reveal › ')}${/say/.test(c[2]) ? " (%s is the card's title)" : ''}`
+    }
+  }
   return `${kind[type] ?? type} ${id} › ${seg(path)}`
 }
 
@@ -208,6 +234,38 @@ export function crossProblems(lines: MergedLine[]): Map<string, string[]> {
     if (!m || l.state === 'gone') continue
     const words = shown(l)
     if (!(texts.get(m[1]) ?? []).some((t) => t.includes(words))) out.set(l.key, [`"${words}" isn't in this dialog's text${l.translation.trim() ? ' as translated' : ''}: the game highlights only words that appear there exactly.`])
+  }
+  return out
+}
+
+/**
+ * #100 (E11 for E8): a translated card title must fit its card as the original had to: measured in the
+ * game's title font at the card's width (its fixed width, or the set's width shared out), against the
+ * set's title room. Keys of card titles (a card's or a deck card's) whose translation runs past the room
+ * → the problem. Titles with $tokens are filled in game: not measured.
+ */
+export function cardTitleProblems(files: RuntimeText[], lines: { key: string; translation: string }[], f: CardFonts | null): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  if (!f) return out
+  const tr = new Map(lines.filter((l) => l.translation.trim()).map((l) => [l.key, l.translation]))
+  for (const file of files) {
+    if (file.type !== 'visuals') continue
+    const sets = ((file.json as { cards?: RuntimeCardSet[] })?.cards ?? [])
+    for (const set of sets) {
+      if (set.style === 'icons' || !set.cards?.length) continue
+      const nc = { ...set, where: 'visual' } as unknown as NodeCards
+      const room = setDefaults(nc).textHeight
+      if (room <= 0) continue
+      const { title: tw } = cardWidthOf(nc, set.cards.length)
+      const check = (key: string, text?: string) => {
+        const t = tr.get(key)
+        if (!t || /\$[A-Za-z]/.test(t)) return
+        const fit = titleFit(f, t, text, tw, room)
+        if (!fit.fits) out.set(key, [`too long for its card: ${fit.lines.length} line${fit.lines.length === 1 ? '' : 's'} (${Math.ceil(fit.height)} px) in a title room of ${room} px; the rest runs past the card. Shorten it.`])
+      }
+      set.cards.forEach((c, i) => { const k = `${file.id}/cards[${set.id}].cards[${i}]`; check(`${k}.title`, tr.get(`${k}.text`) ?? c.text) })
+      if (set.cards.some((c) => c.faceDown)) (set.reveal?.deck ?? []).forEach((_d, i) => check(`${file.id}/cards[${set.id}].reveal.deck[${i}].title`))
+    }
   }
   return out
 }

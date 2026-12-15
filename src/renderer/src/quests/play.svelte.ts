@@ -2,6 +2,9 @@
  * Play mode (PLAN.md §5): runs the quest's EXPORTED rules (plus the game's, for links into vanilla
  * menus) with the rules engine and the TypeScript copy of SagaLib. Never changes the plan or the mod.
  */
+import { blueprintName, shipName as menuShipName } from '../menus/names'
+import { pageIdOf, pageKey } from '../../../shared/menus'
+import type { MenuDef, Wallet } from '../../../shared/menus'
 import { compileQuest, nodeRuleId, startOptionId, nodeTrigger, startStateConditions, currentStage, type CompiledQuest } from '../../../shared/export/questrules'
 import { chartNodeOf } from '../../../shared/nodegroups'
 import { parseCondition, parseScriptLine } from '../../../shared/rules/parse'
@@ -12,7 +15,10 @@ import { forceKey } from '../../../shared/pools'
 import { defaultOf, isValueSetting, settingKey, settingTokensOn, settingValue, tokenLabel, valueText } from '../../../shared/settings'
 import type { SettingType } from '../../../shared/model'
 import { compileRules, Engine, literal, type DialogView, type PlayerState, type RuleSet } from '../../../shared/rules/engine'
-import { newSimState, sagaHooks, applyProfile, raidOutcome, RAID_DONE, RAID_BACK, applyMockTargets, mockTargetId, createdUpFront, questState, pluginOutcome, PLUGIN_OPTION, fightOutcome, FIGHT_OPTION, type SimState, type SimWorld } from '../../../shared/play'
+import { newSimState, sagaHooks, applyProfile, raidOutcome, RAID_DONE, RAID_BACK, applyMockTargets, mockTargetId, createdUpFront, questState, pluginOutcome, PLUGIN_OPTION, fightOutcome, FIGHT_OPTION, PAGE_OPTION, turnPage, takeMenuOffer, closeMenu, playWallet, menuPageSeen, menuGift, type SimState, type SimWorld } from '../../../shared/play'
+import { pluginSamples } from '../../../shared/plugins'
+import { listedPluginDefs, sharedVisuals } from '../state/shared.svelte'
+import { visualsWithShared } from '../../../shared/visuals'
 import type { Phrase, QuestPlan, TestProfile } from '../../../shared/model'
 import type { Value } from '../../../shared/rules/parse'
 import type { RuleRow } from '../../../shared/rules/types'
@@ -32,6 +38,8 @@ import { bountyWaitsJson } from '../../../shared/export/runtime'
 import { checkOwners, checkPresence, awayKey, type RuntimeQuestJson, type SimPlaces } from '../../../shared/play'
 import { marketOf, ownerChangeJson } from '../../../shared/nexerelin'
 import { NEVER_SET_KEYS } from '../../../shared/conditions'
+import { joinTitles, revealPick, SAY_DEFAULT, SAY_OTHERS_DEFAULT, type RuntimeCardSet } from '../../../shared/cards'
+import type { NodeCards } from '../../../shared/model'
 import { startChoices, showCondition, MAX_START_CHOICES, type PlaceOption, type StartChoice } from '../../../shared/playstart'
 
 interface Snapshot { memory: [string, Value][]; player: PlayerState; view: DialogView; sim: SimState; logLen: number; path: string[]; day: number }
@@ -82,7 +90,11 @@ export function world(): SimWorld {
     // #75: commodity targets' commodities
     commodity: commodityInfo, economyCommodities,
     // #79: names as SagaLib creates them (one-name people's $<id>_firstName falls back to the one name)
-    person: (id: string) => { const l = lookup.person(id); return l ? { first: l.first, last: l.last } : undefined } }
+    person: (id: string) => { const l = lookup.person(id); return l ? { first: l.first, last: l.last } : undefined },
+    // #97: the mod's visuals (the mock-up draws them)
+    visuals: visualsWithShared(project.m?.visuals, sharedVisuals()),
+    // #100: the mod's menus (SF_Menu opens them over the dialog)
+    menus: project.m?.menus ?? [], blueprintName, shipName: menuShipName }
 }
 
 /** #61: market owners changed in this Play session (market or entity id → faction). */
@@ -113,6 +125,9 @@ class PlayState {
   /** #62: the mod's settings and their value now (Play: a control stands in for LunaLib's menu). */
   settings = $state<{ id: string; label: string; type: SettingType; choices: string[]; value: string }[]>([])
   profileId = $state<string>('')
+  /** #100 (SagaLib 1.5): the menu open over the dialog (SF_Menu), and a counter bumped after each change to redraw it. */
+  menu = $state.raw<{ def: MenuDef; taken: number } | null>(null)
+  menuTick = $state(0)
   canBack = $state(false)
   private engine: Engine | null = null
   private sim: SimState = newSimState()
@@ -137,10 +152,13 @@ class PlayState {
     const phrases = [...w.phrases.values()]
     const itemKind = itemKindLookup(project.m?.items ?? [], app.index?.items ?? [])
     // every quest of the mod (other quests' SF_ commands and conditions work too), then the game's rules
-    const rows = w.quests.flatMap((x) => compileQuest(x, { sagalib: true, phrases, itemKind, lockedEntities: lockedEntityIds(project.m?.quests ?? []), groups: project.m?.nodeGroups, prefix: project.m?.project.prefix }).rows)
+    const all = w.quests.map((x) => compileQuest(x, { sagalib: true, phrases, itemKind, lockedEntities: lockedEntityIds(project.m?.quests ?? []), groups: project.m?.nodeGroups, prefix: project.m?.project.prefix, visuals: visualsWithShared(project.m?.visuals, sharedVisuals()), menus: project.m?.menus }))
+    const rows = all.flatMap((c) => c.rows)
+    // #99: the card sets (SF_Cards), for replace mode and the reveal
+    w.cardSets = new Map(all.flatMap((c) => c.cardSets).map((c) => [c.id, c]))
     // #60: the quest as exported (its options' and cases' mod conditions are SF_HasMod lines)
     const lq = w.quests.find((x) => x.id === q.id) ?? q
-    this.compiled = compileQuest(lq, { sagalib: true, phrases, itemKind, lockedEntities: lockedEntityIds(project.m?.quests ?? []), groups: project.m?.nodeGroups, prefix: project.m?.project.prefix })
+    this.compiled = compileQuest(lq, { sagalib: true, phrases, itemKind, lockedEntities: lockedEntityIds(project.m?.quests ?? []), groups: project.m?.nodeGroups, prefix: project.m?.project.prefix, visuals: visualsWithShared(project.m?.visuals, sharedVisuals()), menus: project.m?.menus })
     this.quest = q
     // the mod's own exported rules are an older copy of the rows above: leave them out, or a FireAll
     // trigger (a node's "_options") would run both copies
@@ -158,6 +176,13 @@ class PlayState {
     if (prof) applyProfile(ctx, $state.snapshot(prof) as TestProfile, project.m?.quests ?? [])
     this.sim = newSimState()
     this.engine = new Engine(this.rs, ctx, sagaHooks(w, this.sim))
+    // #97: Play can't run the mod's Java: the keys its plugins write (Saga › Plugins) start at their samples
+    // (its own and its listed mods' plugins: an installed mod it doesn't list can't run here)
+    const samples = Object.entries(pluginSamples(listedPluginDefs())).filter(([k]) => !ctx.memory.has(k))
+    if (samples.length) {
+      for (const [k, v] of samples) ctx.memory.set(k, v)
+      this.engine.log.push({ kind: 'info', text: `Plugin samples (Saga › Plugins): ${samples.map(([k, v]) => `${k} = ${v}`).join(', ')}` })
+    }
     // #60: the start record of this playthrough = the switches
     if (w.mods?.lists.length) {
       modRecord(this.engine, w.mods)
@@ -273,7 +298,50 @@ class PlayState {
     this.history.push({ memory: [...e.ctx.memory], player: clone(e.ctx.player), view: clone(e.view), sim: clone(this.sim), logLen: e.log.length, path: [...this.path], day: e.ctx.day })
   }
 
-  choose(optionId: string): void {
+  /**
+   * #99: a click on a card (SagaLib CardsPanel): in a reveal set the deck is dealt, the pick scored into
+   * memory (<memory>_value, _title, _result) and the reveal's lines printed in place of the pick; in
+   * replace mode the card's title is printed (the option isn't in the list). A pick from the list (not
+   * replace mode) skips all this, as in game.
+   */
+  /** #99: the option of the n-th card (1-based) of the set shown now whose option the dialog has. */
+  cardOption(n: number): string | undefined {
+    const cv = this.engine?.view.cards
+    const set = cv ? this.w?.cardSets?.get(cv.set) : undefined
+    return set?.cards.filter((c) => this.engine!.view.options.some((o) => o.id === c.option))[n - 1]?.option
+  }
+
+  chooseCard(optionId: string): void {
+    const e = this.engine
+    const cv = e?.view.cards
+    const set = cv ? (this.w?.cardSets?.get(cv.set) as RuntimeCardSet | undefined) : undefined
+    const card = set?.cards.find((c) => c.option === optionId)
+    if (!e || !set || !card) { this.choose(optionId); return }
+    const lines: { text: string; hl: string[] }[] = []
+    if (set.reveal) {
+      const shown = set.cards.filter((c) => e.view.options.some((o) => o.id === c.option)).map((c) => ({ option: c.option, card: { faceDown: !!c.faceDown, value: c.value }, title: e.subst(c.title ?? '') }))
+      const r = revealPick({ reveal: set.reveal } as NodeCards, shown, optionId, () => e.ctx.random())
+      if (r) {
+        const mem = set.reveal.memory ?? '$global.sagaforge_cards'
+        e.set(`${mem}_value`, r.value); e.set(`${mem}_title`, r.title); e.set(`${mem}_result`, r.result)
+        e.log.push({ kind: 'info', text: `Card picked: ${r.title} (${r.value})${r.others.length ? `, the others ${r.others.join(', ')}` : ''}: ${r.result}. Set ${mem}_value, _title, _result` })
+        const say = set.reveal.say ?? SAY_DEFAULT, others = set.reveal.sayOthers ?? SAY_OTHERS_DEFAULT
+        if (say && r.title) lines.push({ text: say.replace('%s', r.title), hl: [r.title] })
+        if (set.reveal.showAll !== false && r.others.length && others) lines.push({ text: others.replace('%s', joinTitles(r.others)), hl: [joinTitles(r.others)] })
+      }
+    }
+    const title = e.subst(card.title ?? '')
+    this.choose(optionId, (paras) => {
+      // the line the game prints for the pick: the card's title (replace mode: none in a reveal; its lines instead)
+      const i = paras.findIndex((p) => p.kind === 'choice' && !p.previous)
+      if (i < 0) return
+      const add = lines.map((l) => ({ kind: 'text' as const, text: l.text, highlights: l.hl }))
+      if (set.reveal && set.replace) paras.splice(i, 1, ...add)
+      else { if (title) paras[i] = { ...paras[i], text: title }; paras.splice(i + 1, 0, ...add) }
+    })
+  }
+
+  choose(optionId: string, afterPick?: (paras: DialogView['paragraphs']) => void): void {
     const e = this.engine
     if (!e) return
     // #67 U51: out in space: the action takes its own Step back snapshot
@@ -286,11 +354,28 @@ class PlayState {
     else if (optionId.startsWith(PLUGIN_OPTION)) pluginOutcome(e, optionId)
     // #67 U3: how the fight went (Play can't run vanilla's battle)
     else if (optionId.startsWith(FIGHT_OPTION)) fightOutcome(e, optionId)
-    else e.select(optionId)
+    // #97: SF_Pages: a page turn; a real pick ends the paging
+    else if (optionId.startsWith(PAGE_OPTION)) turnPage(e, this.sim, optionId)
+    else {
+      this.sim.pages = null
+      e.select(optionId)
+      // #99: the line a card click prints for the pick (the card's title, or the reveal's lines)
+      afterPick?.(e.view.paragraphs)
+    }
     this.markFired()
     // SagaLib 1.3: once the dialog is closed, a Wait on a bounty that already ended goes on (SagaLib's next check)
     if (e.view.ended) this.watchBounties(false)
     this.sync()
+  }
+
+  /** #98: the player moves a slider (vanilla AddSelector writes its value to memory while the dialog is open). */
+  slide(key: string, value: number): void {
+    const e = this.engine
+    if (!e) return
+    e.set(key, Math.round(value))
+    const s = e.view.selectors?.find((x) => x.key === key)
+    if (s) s.value = Math.round(value)
+    this.view = clone(e.view)
   }
 
   /**
@@ -630,6 +715,7 @@ class PlayState {
     this.sim.quests = s.sim.quests
     this.sim.spawned = s.sim.spawned
     this.sim.journal = s.sim.journal
+    this.sim.menu = s.sim.menu ?? null
     e.log.length = s.logLen
     e.ctx.day = s.day
     this.path = s.path
@@ -665,6 +751,60 @@ class PlayState {
     this.settings = (project.m?.project.settings ?? []).filter(isValueSetting).map((s) => ({ id: s.id, label: s.label || s.id, type: s.type, choices: s.choices ?? [], value: e.get(settingKey(s.id)) === undefined ? '' : valueText(e.get(settingKey(s.id))) }))
     this.watched = w?.places && rq?.ownerChange && e.get(`$global.${q.id}_state`) === 'active' ? String(e.get(`$global.sagaforge_owners_${q.id}`) ?? '').split(';').filter(Boolean).map((x) => { const [id, owner] = x.split('='); return { id, owner } }) : []
     this.canBack = this.history.length > 0
+    const om = this.sim.menu
+    const md = om ? (w?.menus ?? []).find((x) => x.id === om.id) : undefined
+    this.menu = om && md ? { def: md, taken: om.taken } : null
+    this.menuTick++
+  }
+
+  /** #100: the open menu's wallet (the simulated player's credits and cargo, $global numbers). */
+  menuWallet(): Wallet | null {
+    const e = this.engine
+    return e && this.menu ? playWallet(e, this.menu.def, world()) : null
+  }
+
+  /** #100: a document's pages in Play (the preview's doc): a gift taken, take it, a page shown. */
+  readonly menuDoc = {
+    got: (page: number): boolean => {
+      const e = this.engine, md = this.menu?.def
+      if (!e || !md) return false
+      const v = e.get(pageKey(md.id, pageIdOf(md, page), 'gift'))
+      return v === true || v === 'true'
+    },
+    take: (page: number): void => {
+      const e = this.engine, w = this.w
+      if (!e || !w) return
+      this.snapshot()
+      if (!menuGift(e, this.sim, w, page)) this.history.pop()
+      this.sync()
+    },
+    seen: (page: number): void => {
+      const e = this.engine, w = this.w
+      if (!e || !w) return
+      this.snapshot()
+      if (menuPageSeen(e, this.sim, w, page)) this.sync()
+      else this.history.pop()
+    }
+  }
+
+  /** #100: take an offer of the open menu (Step back undoes it). */
+  takeMenu(offerId: string): void {
+    const e = this.engine, w = this.w
+    if (!e || !w) return
+    this.snapshot()
+    if (!takeMenuOffer(e, this.sim, w, offerId)) this.history.pop()
+    this.sync()
+  }
+
+  /** #100: close the open menu: its trigger fires (what follows the Open menu node). */
+  closeMenu(): void {
+    const e = this.engine
+    if (!e || !this.sim.menu) return
+    this.snapshot()
+    closeMenu(e, this.sim)
+    this.markFired()
+    if (e.view.ended) this.watchBounties(false)
+    this.sync()
   }
 
   ruleIdOf(nid: string): string { return this.quest ? nodeRuleId(this.quest, nid) : nid }

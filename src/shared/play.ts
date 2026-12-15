@@ -10,7 +10,9 @@
  */
 import { comboKey, comboOf, parseSettingToken, resolveRuntime, rtTokens, versionFlag, versionKey, type RtVersion } from './itemversions'
 import type { Engine, EngineHooks, RuleSet } from './rules/engine'
-import { Engine as RulesEngine } from './rules/engine'
+import { frameSize, type VisualDef } from './visuals'
+import { Engine as RulesEngine, compileRules } from './rules/engine'
+import { eventOpLines } from './export/events'
 import { parseCondition } from './rules/parse'
 import type { Phrase, PoolPlan, QuestPlan, Reward, SettingDef, SettingScale, TestProfile } from './model'
 import { runtimeScale, scaleFactor, scaledCredits, scaledPoints, settingsMemory, valueText, type RuntimeScale } from './settings'
@@ -22,10 +24,13 @@ import { beforeStart } from './quest'
 import { callResultKey, normalizePluginResult, parsePluginCall, pluginResultTrigger, shortClass, type PluginCall } from './plugins'
 import { firstNamePhrase, type NameParts } from './personname'
 import type { PlayContext } from './rules/engine'
+import { bpId, bpKind, giftEmpty, giftText, globalKey, itemEntry, MENU_ID, MENU_TAKEN, pageIdOf, pageKey, takeOffer, type MenuDef, type Wallet } from './menus'
 
 export interface QuestState { state: 'not-started' | 'active' | 'success' | 'fail'; step?: string }
 
 export interface SimWorld {
+  /** #99: the card sets of the compiled quests (as the visuals file holds them), by id. */
+  cardSets?: Map<string, { id: string; replace?: boolean; cards: { option: string }[] }>
   quests: QuestPlan[]
   /** Every phrase by token (mod-wide, people's, inline). */
   phrases: Map<string, Phrase>
@@ -66,6 +71,14 @@ export interface SimWorld {
    * Missing, or undefined: Play can't run Java, so it asks (buttons for the node's declared results).
    */
   plugin?(call: PluginCall): string | null | undefined
+  /** #97 (SagaLib 1.5): the mod's visuals (their format and frame for the mock-up); missing: none known. */
+  visuals?: VisualDef[]
+  /** #100 (SagaLib 1.5): the mod's menus (SF_Menu); missing: none known. */
+  menus?: MenuDef[]
+  /** #100: a blueprint's name ("Paragon blueprint"); missing: the id. */
+  blueprintName?(kind: string, id: string): string
+  /** #100: a ship variant's name; missing: the id. */
+  shipName?(variant: string): string
   /** #79: a person's name as SagaLib creates them (one-name people: first "", the one name last); missing: unknown. */
   person?(id: string): NameParts | undefined
 }
@@ -104,6 +117,10 @@ export interface SimState {
   /** #79: a plugin ran in Play (no Java here): the next FireBest of its result trigger asks what it returned. */
   pendingPlugin?: { trigger: string; key: string; results: string[]; className: string } | null
   /** #67 U52: fleets SF_Despawn sent away: SagaLib reports them avoided once the dialog closes. */
+  /** #97 (SagaLib 1.5 SF_Pages): options in pages, the page shown. */
+  pages?: { per: number; items: { text: string; id: string }[]; always: { text: string; id: string }[]; page: number } | null
+  /** #100 (SagaLib 1.5 SF_Menu): the menu open over the dialog, the trigger it fires on closing, offers taken this visit. */
+  menu?: { id: string; trigger: string; taken: number } | null
   left?: string[]
 }
 
@@ -314,6 +331,8 @@ export function sagaHooks(w: SimWorld, sim: SimState): EngineHooks {
   return {
     itemName: w.itemName,
     factionName: w.factionName,
+    cardSet(id) { const c = w.cardSets?.get(id); return c ? { replace: !!c.replace, options: c.cards.map((x) => x.option) } : undefined },
+    visualInfo(id) { const v = w.visuals?.find((x) => x.id === id); if (!v) return undefined; const [fw, fh] = frameSize(v); return { format: v.format ?? 'standard', w: fw, h: fh } },
     token(e, tok) {
       const p = w.phrases.get(tok)
       if (!p) return undefined
@@ -399,6 +418,36 @@ export function sagaHooks(w: SimWorld, sim: SimState): EngineHooks {
             { id: `${FIGHT_OPTION}${trig}|left`, text: '(Play) Leave (or lose)', order: 1, enabled: true }
           ]
           e.log.push({ kind: 'info', text: `SagaLib's fight with ${what}: Play asks how it went.` })
+          return true
+        }
+        case 'SF_Menu': {
+          // #100 (SagaLib 1.5): the menu opens over the dialog; the options stay under it. Play shows the
+          // menu (its offers can be taken); closing it fires the trigger (takeMenuOffer, closeMenu)
+          const md = (w.menus ?? []).find((x) => x.id === args[0] && !x.inactive)
+          if (!md) { e.log.push({ kind: 'warn', text: `SF_Menu: no menu "${args[0] ?? ''}" (SagaLib logs it; nothing opens)` }); return false }
+          sim.menu = { id: md.id, trigger: args[1]?.trim() || `${md.id}_closed`, taken: 0 }
+          e.log.push({ kind: 'info', text: `SagaLib opens the menu ${md.title || md.id} over the dialog; closing it fires ${sim.menu.trigger}.` })
+          return true
+        }
+        case 'SF_Add': {
+          // #97 (SagaLib 1.5, core.AddOp): add and keep between the limits; unset counts as 0
+          const num = (s: string | undefined) => { if (s === undefined) return undefined; const v = s.startsWith('$') ? e.get(s) : s; const n = Number(v); return v === undefined || v === '' || !Number.isFinite(n) ? undefined : n }
+          const key = args[0]
+          if (!key?.startsWith('$')) { e.log.push({ kind: 'warn', text: 'SF_Add: no memory key' }); return true }
+          let min: number | undefined, max: number | undefined
+          for (let i = 2; i + 1 < args.length; i += 2) { if (args[i] === 'min') min = num(args[i + 1]); else if (args[i] === 'max') max = num(args[i + 1]) }
+          let v = (num(String(e.get(key) ?? '')) ?? 0) + (num(args[1]) ?? 0)
+          if (max !== undefined && v > max) v = max
+          if (min !== undefined && v < min) v = min
+          e.set(key, v)
+          e.log.push({ kind: 'script', text: `${key} = ${v} (SF_Add ${args.slice(1).join(' ')})` })
+          return true
+        }
+        case 'SF_Pages': {
+          // #97 (SagaLib 1.5): vanilla's PaginatedOptions: N a page, then Previous / Next page and the always ones
+          const p = parsePagesArgs(args)
+          sim.pages = { ...p, page: 0 }
+          showPage(e, sim)
           return true
         }
         case 'SF_RunPlugin': {
@@ -986,4 +1035,156 @@ export function checkOwners(e: Mem, p: SimPlaces, q: RuntimeQuestJson): OwnerCha
     if (st?.kind === 'success' || st?.kind === 'fail') { e.set(stateKey(q.id), st.kind as never); e.set(endedKey(q.id, st.kind === 'success'), true as never) }
   }
   return { market: hit[0], owner: hit[1], do: oc.do, ...(oc.stage ? { stage: oc.stage } : {}), ...(oc.trigger ? { trigger: oc.trigger } : {}) }
+}
+
+// ---------------------------------------------------------------- #97: SF_Pages (SagaLib 1.5)
+
+export const PAGE_OPTION = '__sf_page|'
+/** SF_Pages [<per page>] <text> <id> ... [always <text> <id> ...] [escape <id>] (tokens unquoted). */
+export function parsePagesArgs(args: string[]): { per: number; items: { text: string; id: string }[]; always: { text: string; id: string }[] } {
+  let i = 0
+  let per = 5
+  if (args.length && /^\d+$/.test(args[0])) { per = Math.max(1, Number(args[0])); i = 1 }
+  const items: { text: string; id: string }[] = [], always: { text: string; id: string }[] = []
+  let into = items
+  while (i < args.length) {
+    const a = args[i]
+    if (a === 'always') { into = always; i++; continue }
+    if (a === 'escape') { i += 2; continue }
+    if (i + 1 < args.length) into.push({ text: a, id: args[i + 1] })
+    i += 2
+  }
+  return { per, items, always }
+}
+/** The page shown now as the dialog's options. */
+export function showPage(e: Engine, sim: SimState): void {
+  const p = sim.pages
+  if (!p) return
+  const pages = Math.max(1, Math.ceil(p.items.length / p.per))
+  p.page = Math.max(0, Math.min(pages - 1, p.page))
+  const on = p.items.slice(p.page * p.per, p.page * p.per + p.per)
+  // as vanilla's PaginatedOptions: with more than one page, a short page is padded with blank, disabled
+  // spacers, and both buttons show (the one that can't turn greyed out); then the "always" options
+  const opts: { id: string; text: string; enabled: boolean }[] = on.map((o) => ({ ...o, enabled: true }))
+  if (pages > 1) {
+    for (let i = on.length; i < p.per; i++) opts.push({ id: `${PAGE_OPTION}spacer${i}`, text: '', enabled: false })
+    opts.push({ id: `${PAGE_OPTION}prev`, text: 'Previous page', enabled: p.page > 0 })
+    opts.push({ id: `${PAGE_OPTION}next`, text: 'Next page', enabled: p.page < pages - 1 })
+  }
+  opts.push(...p.always.map((o) => ({ ...o, enabled: true })))
+  e.view.options = opts.map((o, i) => ({ id: o.id, text: o.text ? e.subst(o.text) : '', order: i, enabled: o.enabled }))
+}
+/** A page turn picked in Play. */
+export function turnPage(e: Engine, sim: SimState, optionId: string): void {
+  if (!sim.pages || optionId.includes('spacer')) return
+  sim.pages.page += optionId.endsWith('next') ? 1 : -1
+  showPage(e, sim)
+}
+
+// ---------------------------------------------------------------- #100: menus (SagaLib 1.5 SF_Menu)
+
+/** The player's side of a menu in Play: credits and cargo of the simulated player, $global numbers in memory (SagaLib's MenuPanel.Wallet). */
+export function playWallet(e: Engine, md: MenuDef, w?: SimWorld): Wallet {
+  const p = e.ctx.player
+  const num = (k: string) => { const n = Number(e.get(k)); return Number.isFinite(n) ? Math.trunc(n) : 0 }
+  const cur = md.currency ?? { kind: 'credits' }
+  const fmt = (n: number) => n.toLocaleString('en-US')
+  const items = (id: string) => p.cargo[id] ?? 0
+  const changeItems = (id: string, q: number) => {
+    p.cargo[id] = items(id) + q
+    e.para({ kind: q >= 0 ? 'gained' : 'lost', text: `${q >= 0 ? 'Gained' : 'Lost'} ${fmt(Math.abs(q))}× ${e.itemName(id)}`, color: q >= 0 ? 'good' : 'bad', highlights: [], ref: id })
+  }
+  return {
+    currency: () => (cur.kind === 'credits' ? Math.trunc(p.credits) : cur.kind === 'item' ? items(cur.id ?? '') : num(globalKey(cur.id ?? ''))),
+    addCurrency: (d) => {
+      if (cur.kind === 'credits') { p.credits += d; e.para({ kind: d >= 0 ? 'gained' : 'lost', text: `${d >= 0 ? 'Gained' : 'Lost'} ${fmt(Math.abs(d))}¢`, color: d >= 0 ? 'good' : 'bad', highlights: [], ref: 'credits' }) }
+      else if (cur.kind === 'item') changeItems(cur.id ?? '', d)
+      else { const k = globalKey(cur.id ?? ''); e.set(k, num(k) + d); e.log.push({ kind: 'script', text: `${k} = ${num(k)} (the menu)` }) }
+    },
+    items, changeItems,
+    addShip: (v) => { p.ships.push(v); e.para({ kind: 'gained', text: `Gained ${v}`, color: 'good', highlights: [], ref: v }) },
+    addBlueprint: (k, id) => playBlueprint(e, w, k, id),
+    taken: num,
+    setTaken: (k, n) => e.set(k, n)
+  }
+}
+
+/** #100: a blueprint item into the cargo (as "<kind>_bp:<id>"), with its "Gained" line. */
+function playBlueprint(e: Engine, w: SimWorld | undefined, kind: string, id: string): void {
+  const p = e.ctx.player
+  const key = `${kind}_bp:${id}`
+  p.cargo[key] = (p.cargo[key] ?? 0) + 1
+  e.para({ kind: 'gained', text: `Gained 1× ${w?.blueprintName?.(kind, id) ?? `${id} blueprint`}`, color: 'good', highlights: [], ref: `${kind}:${id}` })
+}
+
+/** #100: the player takes an offer of the open menu (SagaLib's Exchange.take); true if it was taken. */
+export function takeMenuOffer(e: Engine, sim: SimState, w: SimWorld, offerId: string): boolean {
+  const md = sim.menu ? (w.menus ?? []).find((x) => x.id === sim.menu!.id) : undefined
+  const o = md?.offers.find((x) => x.id === offerId)
+  if (!md || !o || !sim.menu) return false
+  if (!takeOffer(md, o, playWallet(e, md, w))) return false
+  sim.menu.taken++
+  e.log.push({ kind: 'choice', text: `Menu ${md.id}: took "${o.name || o.id}"` })
+  return true
+}
+
+/**
+ * #100: the player closes the menu (Close or Escape): the dialog's memory gets $sagaforge_menu and
+ * $sagaforge_menu_taken, and the menu's trigger fires (FireBest); no rule for it: the options stay.
+ */
+export function closeMenu(e: Engine, sim: SimState): void {
+  const open = sim.menu
+  if (!open) return
+  sim.menu = null
+  e.set(MENU_ID, open.id)
+  e.set(MENU_TAKEN, open.taken)
+  e.log.push({ kind: 'info', text: `Menu ${open.id} closed: ${MENU_TAKEN} = ${open.taken}; fires ${open.trigger}` })
+  for (const p of e.view.paragraphs) p.previous = true
+  if (!e.fireBest(open.trigger)) e.log.push({ kind: 'info', text: `Nothing answers ${open.trigger}: the dialog keeps its options.` })
+}
+
+/** #100: the open menu's definition. */
+const openMenu = (sim: SimState, w: SimWorld): MenuDef | undefined => (sim.menu ? (w.menus ?? []).find((x) => x.id === sim.menu!.id) : undefined)
+
+/**
+ * #100 (SagaLib MenuPanel.firstSight): a document's page is shown: the first time this playthrough its
+ * steps run (lines under the menu, as SagaLib's quiet ops print them in its dialog) and a gift given on
+ * reading is given.
+ */
+export function menuPageSeen(e: Engine, sim: SimState, w: SimWorld, page: number): boolean {
+  const md = openMenu(sim, w)
+  const pg = md?.pages[page]
+  if (!md || !pg) return false
+  let did = false
+  const read = pageKey(md.id, pageIdOf(md, page), 'read')
+  if (pg.read?.length && e.get(read) !== true && e.get(read) !== 'true') {
+    e.set(read, true)
+    const script = pg.read.flatMap((op) => eventOpLines(op)).join('\n')
+    e.log.push({ kind: 'info', text: `Menu ${md.id}, page ${pageIdOf(md, page)} read for the first time: its steps run` })
+    const rule = compileRules([{ id: '__sf_page', trigger: '__sf_page', conditions: '', script, text: '', options: '', notes: '', sourceId: 'play', file: 'play', line: 0 }]).byId.get('__sf_page')
+    if (rule) e.runScript(rule)
+    did = true
+  }
+  if (pg.gift?.how === 'read' && menuGift(e, sim, w, page)) did = true
+  return did
+}
+
+/** #100: the page's gift, once per playthrough (its button, or on reading); counts as an offer taken. */
+export function menuGift(e: Engine, sim: SimState, w: SimWorld, page: number): boolean {
+  const md = openMenu(sim, w)
+  const pg = md?.pages[page]
+  if (!md || !pg || !sim.menu || giftEmpty(pg.gift)) return false
+  const key = pageKey(md.id, pageIdOf(md, page), 'gift')
+  if (e.get(key) === true || e.get(key) === 'true') return false
+  e.set(key, true)
+  const g = pg.gift!
+  const p = e.ctx.player
+  const fmt = (n: number) => n.toLocaleString('en-US')
+  for (const b of g.blueprints ?? []) playBlueprint(e, w, bpKind(b), bpId(b))
+  for (const it of g.items ?? []) { const [id, q] = itemEntry(it); p.cargo[id] = (p.cargo[id] ?? 0) + q; e.para({ kind: 'gained', text: `Gained ${fmt(q)}× ${e.itemName(id)}`, color: 'good', highlights: [], ref: id }) }
+  for (const v of g.ships ?? []) { p.ships.push(v); e.para({ kind: 'gained', text: `Gained ${w.shipName?.(v) ?? v}`, color: 'good', highlights: [], ref: v }) }
+  if ((g.credits ?? 0) > 0) { p.credits += g.credits!; e.para({ kind: 'gained', text: `Gained ${fmt(g.credits!)}¢`, color: 'good', highlights: [], ref: 'credits' }) }
+  sim.menu.taken++
+  e.log.push({ kind: 'choice', text: `Menu ${md.id}, page ${pageIdOf(md, page)}: got ${giftText(g, { item: (id) => e.itemName(id), ship: (v) => w.shipName?.(v) ?? v, blueprint: (k, id) => w.blueprintName?.(k, id) ?? `${id} blueprint` })}` })
+  return true
 }

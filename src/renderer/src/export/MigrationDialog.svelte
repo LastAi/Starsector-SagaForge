@@ -57,7 +57,7 @@
     app.flash(`Applied: ${done.join('; ') || 'nothing to change'}. One undo (Ctrl+Z) takes it all back.`)
   }
   function toggleReviewed(key: string, on: boolean) {
-    project.change((m) => { const r = (m.project.reviewed ??= {}); if (on) r[key] = new Date().toISOString().slice(0, 10); else delete r[key]; if (!Object.keys(r).length) delete m.project.reviewed })
+    project.change((m) => { const r = ((m.project.reviewed ??= {}), m.project.reviewed); if (on) r[key] = new Date().toISOString().slice(0, 10); else delete r[key]; if (!Object.keys(r).length) delete m.project.reviewed })
   }
   const tests = $derived(migrationTests(items, fam))
 </script>

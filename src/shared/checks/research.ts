@@ -7,7 +7,7 @@
 import type { Problem } from '../api'
 import type { CheckContext } from './index'
 import { ID_PATTERN, prefixProblem } from './index'
-import { handRows, isIconPath, researchOf, unlockMemKey, VOK_FACTIONS_CSV, VOK_STANCES, VOK_TECHS_CSV, type ResearchTech } from '../research'
+import { handRows, isIconPath, researchOf, unlockMemKey, VOK_FACTIONS_CSV, VOK_ITEMS, VOK_STANCES, VOK_TECHS_CSV, type ResearchTech } from '../research'
 
 export function researchProblems(ctx: CheckContext): Problem[] {
   const m = ctx.model
@@ -24,7 +24,8 @@ export function researchProblems(ctx: CheckContext): Problem[] {
   const known = (id: string) => techs.some((t) => t.id === id) || handTechIds.has(id) || others.has(id)
   // icon ids the installed mods list under settings.json graphics.ui_icons_tech_tree (empty: unknown)
   const icons = new Set(ctx.index.researchIcons ?? [])
-  const items = new Set([...m.items.map((i) => i.id), ...(ctx.index.items ?? []).map((i) => i.id)])
+  // VoK's own items count as known: techs only load with VoK, which brings them (no false warning without AoTD here)
+  const items = new Set<string>([...m.items.map((i) => i.id), ...(ctx.index.items ?? []).map((i) => i.id), ...VOK_ITEMS])
   const rewardKnown: Record<string, Set<string> | null> = {
     industry: new Set((ctx.index.industries ?? []).map((x) => x.id)),
     ship: new Set((ctx.index.hulls ?? []).map((x) => x.id)),

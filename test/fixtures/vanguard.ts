@@ -13,7 +13,7 @@ import { defsFor } from '../../src/shared/defs'
 import type { QuestPlan, DialogNode } from '../../src/shared/model'
 import { reyes } from './vgc'
 
-export const VGC = { modId: 'vgc', name: 'Vanguard Compact', version: '1.0.1', prefix: 'vgc_' }
+export const VGC = { modId: 'vgc', name: 'Vanguard Compact', version: '1.0.2', prefix: 'vgc_' }
 
 export function lostConvoyFull(): QuestPlan {
   const q: QuestPlan = {
@@ -22,6 +22,8 @@ export function lostConvoyFull(): QuestPlan {
     requires: [],
     stages: [
       { id: 'search', title: 'Find the convoy', journal: 'A Compact convoy went dark in the Kestrel belt. Find it.', nextStep: 'Search the Kestrel belt', marker: 'vgc_convoy_wreck', kind: 'normal', renamedFrom: [] },
+      // #101: after the ambush is decided, so the wreck can't be boarded before (Problems H8)
+      { id: 'board', title: 'Board the convoy', journal: 'The pirates are dealt with. Board the convoy\'s lead freighter and recover its black box.', nextStep: 'Board the convoy wreck', marker: 'vgc_convoy_wreck', kind: 'normal', renamedFrom: [] },
       { id: 'return', title: 'Report to Reyes', journal: 'You found the convoy. Bring the black box to Commodore Reyes on Haven Station.', nextStep: 'Return to Haven Station', marker: 'vgc_haven', kind: 'normal', renamedFrom: [] }
     ],
     variables: [{ name: 'pay', type: 'number', scope: 'quest', initial: '1' }],
@@ -48,6 +50,7 @@ export function lostConvoyFull(): QuestPlan {
       { id: 'no', type: 'link', x: 520, y: 300, mode: 'trigger', target: 'PopulateOptions', fire: 'FireAll' },
       { id: 'go', type: 'stage', x: 760, y: 60, stage: 'search' },
       { id: 'ambush', type: 'encounter', x: 980, y: 60, encounter: 'vgc_belt_ambush' },
+      { id: 'boarding', type: 'stage', x: 1220, y: -120, stage: 'board' },
       { id: 'arrive', type: 'wait', x: 1220, y: 0, mode: 'arrive', entity: 'vgc_convoy_wreck', arriveText: 'The convoy\'s hulks drift among the rocks, cold and silent.' },
       {
         id: 'wreck', type: 'dialog', x: 1700, y: 0, title: 'Wreck found', visual: { kind: 'illustration', category: 'illustrations', key: 'vgc_wreck' }, conditions: [], script: [], phrases: [], highlights: [],
@@ -88,9 +91,10 @@ export function lostConvoyFull(): QuestPlan {
       { id: 'e8', from: 'go', handle: 'next', to: 'ambush' },
       { id: 'e8b', from: 'ambush', handle: 'next', to: 'accepted' },
       { id: 'e8c', from: 'accepted', handle: 'leave_accepted', to: 'no' },
-      { id: 'e9', from: 'ambush', handle: 'defeated', to: 'arrive' },
+      { id: 'e9', from: 'ambush', handle: 'defeated', to: 'boarding' },
       { id: 'e10', from: 'ambush', handle: 'avoided', to: 'bluffed' },
-      { id: 'e11', from: 'bluffed', handle: 'next', to: 'arrive' },
+      { id: 'e11', from: 'bluffed', handle: 'next', to: 'boarding' },
+      { id: 'e11b', from: 'boarding', handle: 'next', to: 'arrive' },
       { id: 'e12', from: 'arrive', handle: 'next', to: 'ret' },
       { id: 'e13', from: 'ret', handle: 'next', to: 'wreck' },
       { id: 'e13b', from: 'wreck', handle: 'leave_wreck', to: 'dock' },

@@ -246,6 +246,35 @@ Read through `Factions.CUSTOM_*`:
   4. In Saga Forge, press **Rescan jars** on the Plugin node (or save, which reads the mod again): the
      class shows in the picker.
 
+### Shared plugins: another mod's plugin (2026-12-14)
+
+- **Run time** (no change needed): `getInstanceOfScript` loads from every enabled mod's jars, so a
+  Plugin node may name another mod's class; without that mod the call fails cleanly (SagaLib logs it,
+  the result key is unset, the quest takes "otherwise"). SagaLib's visuals, image sets and card sets
+  are one registry across mods, so a visual may nest another mod's visual and show its image set.
+- **The provider ships its descriptions**: Export writes Saga › Plugins to `data/sagaforge/plugins.json`
+  (`{"format":1,"mod":…,"plugins":[PluginDef…]}`, the plan file's entries; no content.csv row, the game
+  and SagaLib never read it), with or without other SagaLib content, and removes it when none are left.
+- **The consumer's editor** reads it from every installed Saga Forge mod but the active one (the game
+  index, `sagaPlugins`), with their exported visuals and image sets (`sagaVisuals`, `sagaImageSets`,
+  from content.csv rows of type `visuals`; images as SagaLib reads them, `path#x,y,w,h`). The mod's own
+  description of a class wins (`allPluginDefs`). They appear: in the class picker ("from <mod>",
+  unlisted mods marked), read-only under Saga › Plugins › From other mods, as args (dropdowns) and
+  results (outputs) of Plugin nodes, as keys set in the flags registry ("described by <mod>"), as
+  preview samples (also in the Default scenarios made at load), and in the visual pickers.
+- **Checks**: a class another mod describes is that mod's: no jar warnings, its described values are
+  checked; the moduses scan records `plugin`, `visual` and `imageSet` references, so an unlisted
+  provider is an **error** when its plugin runs (`modunlisted`, with Add as required / optional), and
+  an optional one needs a guard (`modunguarded` on the nodes; "Only with" on the option or Branch case
+  that leads there, or on the quest).
+- **Export**: a visual that nests an optional mod's visual or shows its image set (through the mod's
+  own visuals too) gets that mod's `modsWith` (SagaLib leaves it out when the mod is off, so no nesting
+  error); required providers go into mod_info.json as any required mod. IMAGE_CREDITS.csv gets one
+  `(referenced) <path>` row per image of another mod the visuals show (source, author from that mod's
+  mod_info.json or "unknown", "referenced from …, not copied; shown by <visuals>").
+- **Keys**: a plugin's keys belong to its mod; every mod that runs it shares them (SagaLib FORMAT.md,
+  "Shared plugins").
+
 ## Token replacement (code)
 
 - Plugins registered with `RulesAPI.addTokenReplacementGenerator(...)` are applied to a rule's
@@ -352,6 +381,90 @@ writes the normal nodes it stands for. Shared code: `src/shared/nodegroups.ts`.
   confirming. **Expand into nodes** replaces a placed group with its nodes (ids `<placed>_<node>`),
   one way.
 - **Built in**: `sagaforge.fleet_response` (Fleet response, below).
+
+### Dialog presentation in rules (API source and javap, 0.98a; task #98)
+
+- **`\"` in a quoted parameter is a quote** (`Misc.tokenize`: a backslash takes the next character as
+  it is). Vanilla's own rules do it: `AddText "\"Excellent. Thank you for your efforts.\""`. So the
+  export writes a node's text as AddText with its double quotes kept (`quoteArg`); Saga Forge's own
+  tokenizer and the translation tokens read the escapes the same way. `\n` inside a parameter is
+  not proven (vanilla's tooltips use it, but the tokenizer alone would make it an `n`): one AddText
+  per paragraph instead.
+- **`SetTextHighlights` marks the last paragraph** (`highlightInLastPara`): a rule's whole text is one
+  paragraph, each AddText another. The export marks each AddText paragraph with the highlights found
+  in it (a highlight found in none, such as a token's value, goes with each).
+- **Commands that add options run once, in the options pass**: `FireBest.applyRule` and `FireAll`
+  collect the options column and every script command with `doesCommandAddOptions()` (AddOption,
+  AddSelector), clear the options once and add them; `RuleAPI.runScript` (core `rules.ooOO`) then
+  skips those commands. A FireAll that adds options clears what an earlier rule added, so a slider
+  (`AddSelector`) goes in the rule that adds the options, or in a rule of the same FireAll.
+- **`AddSelector <order> <$key> "<text>" <colour> <min> <max>`**: a 250 × 50 slider among the options;
+  a transient script writes the rounded value to the key (expiring at 0) every frame while the
+  dialog is open and paused. Vanilla's rules never use it.
+- **`SetPromptText "<text>"`** reads its text with `getString` (no tokens) and the prompt stays until
+  set again; vanilla resets it with `"You decide to..."` (MarketCMD, CargoPods). The export sets it
+  back on the nodes after a prompt and before handing the dialog back.
+- **Colours** (`Token.getColor`, SetOptionColor, AddText, AddSelector): `r,g,b,a` (four numbers), or
+  the names `bad`, `good`, `highlight` / `h`, `story`, `gray` / `grey`, or a settings.json colour id.
+- **`BarCMD returnFromEvent true`**: Continue, then the bar's `showOptions(true)`, which restores the
+  bar's saved visual: a banner or picture shown in a bar scene is replaced by the bar's own.
+- **The export's layout rules** (SagaLib 1.5, PRESENTATION.md runs 9–15): a node with a layout of its
+  own writes `SF_Layout default` before its picture, then the preset; nodes the dialog reaches after
+  a layout (up to a Wait, where a new dialog opens) put the game's layout back for a new picture, and
+  every way out of the conversation from there (the menu, the bar, a Link to other content, a fight,
+  a raid) writes `SF_Layout default` (and the prompt) first; after SagaLib's own picture, `SF_Visual
+  restore` too (#99, below). A node whose layout changes the text's
+  width or font, and the nodes after such a one that change the layout, write their text as AddText
+  after the layout (OR variants can't be: the first is used, with a warning).
+
+### Option cards and card dialogs (SagaLib 1.5 SF_Cards, game jars 0.98a; task #99)
+
+- **Export:** a Dialog node with cards writes its set into the mod's visuals file
+  (`data/sagaforge/visuals/<mod>_visuals.json`, top-level `cards`, id `<quest>_<node>_cards`) and
+  `SF_Cards <set> <where>` after its options (after `FireAll …_options` when its options have rules of
+  their own), so SagaLib finds them. The editor always writes the place (`visual` by default: SagaLib's
+  own default for an icon bar is the text). A card's title is its own or the option's text; a face-down
+  card's "Face down". The hover always names its `to` (`show` by default), as the #96 file did.
+- **Card text (E11):** a card's title is a TooltipMaker paragraph after `setParaFontOrbitron()`, which
+  is `graphics/fonts/orbitron12condensed.fnt` (javap of `StandardTooltipV2Expandable`, line height 15),
+  in a box `cardWidth - 8` wide and `textHeight` high; its line is in `defaultFont` (insignia15LTaa)
+  2 px under it. **The game's paragraph label (in game, Test 99 (e), 2026-12-04, with #96 run 14; javap of
+  `ui.d` and the font renderer):** **the game measures a line as each glyph's xoffset plus its xadvance**,
+  with kerning (`computeTextWidth`; the font renderer in fs.common_obf, whose .fnt reader sets the glyph's
+  fields in file order; Test 99 (e) run 2: "Ace of Spades", 87 by advances and 98 by this, wrapped in an
+  88-px box). Most letters have xoffset 1, so about 1 px a letter more than the advances. A paragraph
+  wraps at most 5 px inside each side of its box (at 104-px cards, a 96 box: "Six of Hearts" (86) on one
+  line; "Illicit little lilies" (97), "Ace of Spades" (98), "Five of Spades" (101) wrapped). `setAlignment` only
+  places the text **as one block** at a point of the label's box (`MID`: drawn from x − blockWidth/2,
+  y + blockHeight/2); every line starts at the block's left edge, so lines can't be centred one by one, and a
+  block taller than its box spills above and below it ("The Seven / of Spades, / well / thumbed" in 40 px).
+  **So since #99 SagaLib lays card titles out itself** (CardsPanel.titleBox, core/TextWrap): wrapped with
+  the label's own `computeTextWidth` to the box less `titlePad` (4) each side, one label a line
+  (`createLabel` + `addCustomDoNotSetPosition`: the game's label class is a UIComponentAPI), each line
+  `titleAlign` left / center / right, the lines from the top of the room (a title too long runs down past
+  the card). Top, middle and bottom placements were tried (run 3) and dropped by the user, so a row's titles
+  always start on one line. The editor measures with the same rule (cards.ts `titleLayout`); Title room ›
+  Fit (`titleRoomToFit`, also a fix in Problems) grows the room to the longest title the set can show.
+  *(check: Test 99 (e), four sets)*
+  The detail line (and an icon bar's line) is still a one-line paragraph across the set (the check
+  allows 5 px each side), placed by `detailAlign`.
+- **The way out after a card set or visual** (in game, Test 99 run 2: leaving the table left its banner
+  over the station's menu; `SF_Layout default` and `SF_BackToMenu` don't touch the visual panel): after
+  a node with a SagaLib visual or cards in the picture panel, every way out also writes
+  `SF_Visual restore`, after `SF_Layout default`. SagaLib saved the place's picture before its first
+  panel in the dialog (`saveCurrentVisual`, vanilla's bar events' pattern) and restores it.
+  *(check: Test 99, Leave the table)*
+- **Replace mode** takes the cards' options out of the list (`removeOption`), so only a card click
+  picks them; the list keeps the rest. **A reveal is scored only on a card click** (CardsPanel.click):
+  picking a face-down card's option from the list would turn nothing over and leave
+  `<memory>_result` unset, so the editor requires replace mode for face-down cards. Every card picked in a
+  reveal set is scored, face-up ones too (their own `value`). The reveal's lines are added before the
+  option fires; in replace mode SagaLib prints no line for the pick in a reveal (the lines name it),
+  otherwise the card's title.
+- **A card stage** draws an opaque backdrop over the text until the next `SF_Layout default`. That also
+  takes away a banner's room for the text, so a node right after a stage that keeps the picture writes
+  `SF_Layout default` and the banner again (`SF_Visual <banner>`: kept on screen, its layout set again),
+  as the #96 game's Fold did by hand.
 
 ### The hail on contact and the Fleet response (rules.csv and API source, 0.98a; task #67 U43)
 
@@ -1107,6 +1220,22 @@ from `MagicBountyLoader.getBountyData(id)` (the loaded, valid bounties). Accepti
 fleet at the place, sets `job_memKey` false, adds the bounty's intel and runs `job_pick_script`.
 The bar event writes `MagicTxt.getString("mb_accepted") + job_name` ("Accepted job: …") into the
 dialog; the bridge does too.
+
+**MagicLib 1.5.8 and later** (task #88, checked with javap and the jar's own sources: 1.5.8rc2, 1.6.0,
+1.6.1). `acceptBounty` lost its **credit** argument (not the reputation one):
+`acceptBounty(SectorEntityToken source, Float rewardReputation, String rewardFaction)`; the credit
+reward is worked out in `ActiveBounty`'s constructor (`calculateCreditReward` with the coordinator's
+multipliers), and `acceptBounty` itself now calls the new `ensureFleetInSector()`. The 1.6.1 board
+(`MagicBountyInfo.kt`) and `job_auto_accept` pass `spec.job_reputation_reward, spec.job_forFaction`
+(1.6.1's bar event passes the credit amount in the reputation slot, apparently a MagicLib slip; the
+bridge follows the board). A jar compiled against one form throws `NoSuchMethodError` with the other,
+so SagaLib 1.5.0's `core/BountyAccept` finds the form at run time with method handles
+(`java.lang.invoke`; the game's class loader refuses `java.lang.reflect.Method`), 3-argument first;
+with MagicLib's mod version 1.5.8 or later it uses only the 3-argument form (javap: 1.5.8rc2, 1.6.0 and
+1.6.1 have only that one; 1.5.6 only the 4-argument one).
+Everything else the bridges use (`MagicBountyCoordinator`, `MagicBountyLoader`, `MagicBountySpec`'s
+`job_*` fields, `ActiveBounty.Stage`, `MagicTxt`, `MagicAchievementManager`, `MagicAchievement`) is
+unchanged in 1.6.1 (only additions). 1.6.x ships no `MagicLib-Kotlin.jar`.
 
 - `createActiveBounty` **doesn't check the triggers** (markets, memory keys, level …), so a quest
   can give a bounty the board never offers. The board lists a bounty in stage `Accepted`

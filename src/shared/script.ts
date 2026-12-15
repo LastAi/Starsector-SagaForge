@@ -75,6 +75,8 @@ export function questScript(plan: QuestPlan, m: ModModel): ScriptBlock[] {
       }
       // #67 U3: a fight on the spot
       case 'fight': out.push({ kind: 'note', node: n.id, text: `A fight here${n.fleet.name ? ` with ${n.fleet.name}` : ''}: ${n.engageText || 'Engage the automated defenses'}, or leave.` }); break
+      // #100: a menu opens over the dialog
+      case 'menu': out.push({ kind: 'note', node: n.id, text: `The menu ${n.menu || '(none picked)'} opens over the dialog.` }); break
       case 'action': if (n.title) out.push({ kind: 'note', node: n.id, text: n.title }); break
       case 'plugin': {
         // #79: the mod's own Java runs here; its declared results are the ways on

@@ -1,4 +1,5 @@
 /** Editing the open quest through the undo history. */
+import { menuConditionTemplates } from '../../../shared/menus'
 import type { QNode, QuestPlan } from '../../../shared/model'
 import type { ModModel } from '../../../shared/serialize'
 import { project } from '../state/project.svelte'
@@ -78,6 +79,8 @@ export function conditionTemplates(q: QuestPlan | null, factions: string[], ques
     out.push({ label: `Encounter "${e.name}": its fleet was beaten`, line: `$global.sagaforge_enc_${e.id}_state == defeated` })
     out.push({ label: `Encounter "${e.name}": its fleet left unbeaten`, line: `$global.sagaforge_enc_${e.id}_state == avoided` })
   }
+  // #100 (SagaLib 1.5): after a menu (the visit's count, local) and over a playthrough (each offer's counter)
+  for (const md of (project.m?.menus ?? []).filter((x) => !x.inactive).slice(0, 8)) out.push(...menuConditionTemplates(md))
   for (const t of (project.m?.fleets?.templates ?? []).slice(0, 8)) out.push({ label: `Named fleet "${t.name || t.id}" beaten at least once`, line: `$global.sagaforge_fleet_${t.id}_defeats >= 1` })
   out.push({ label: 'Credits at least…', line: '$player.credits >= 10000' })
   // #67 U54: a market's owner is $faction.id (the game sets no $market.factionId)

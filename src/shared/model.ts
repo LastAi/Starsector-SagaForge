@@ -369,8 +369,109 @@ export interface OptionDef {
   showOnce?: 'conversation' | 'ever'
   /** #60: only offered with / without these mods (SF_HasMod; exported as its own small rule). */
   mods?: ModsCondition
-  /** Color for SetOptionColor-like use; story options use the story color. */
+  /**
+   * Vanilla SetOptionColor (#98): `gray`, `bad`, `good`, `highlight`, a settings.json colour id or
+   * "r,g,b,a". Story options use the story colour.
+   */
   color?: string
+  /** #98 (SagaLib 1.5 SF_OptionPicture): a picture in the option's tooltip, after its text; width default the image's (at most 300). */
+  picture?: { image: string; width?: number; height?: number }
+  /** #98: behind the node's "More..." option (the drawer): the export writes the two option sets in plain rules. */
+  drawer?: boolean
+  /** #99 (SagaLib 1.5 SF_Cards): the option as a card (or an icon) of the node's card set; missing = no card. */
+  card?: OptionCard
+}
+
+/**
+ * #99 (S3, SagaLib 1.5 card sets): an option shown as a card. `title` empty = the option's text.
+ * `image`: an image reference or one of the mod's visuals. Card-dialog fields (one-off dialogs):
+ * `requires` (a memory key: the card shows locked until it is set; `locked` = why), `hover` (hovering
+ * swaps a layer of a visual shown in the dialog), `faceDown` (dealt from the set's reveal deck),
+ * `value` (a face-up card's value in a reveal, e.g. a trump).
+ */
+export interface OptionCard {
+  image?: string
+  title?: string
+  text?: string
+  detail?: string
+  requires?: string
+  locked?: string
+  hover?: { visual: string; layer: string; to?: string }
+  faceDown?: boolean
+  value?: number
+}
+
+/** #99: a card of a reveal deck: its face, its name and its value. */
+export interface DeckCard { image: string; title: string; value: number }
+
+/**
+ * #99 (SagaLib 1.5 `reveal`): face-down cards dealt from a shuffled deck; picking one turns it over and
+ * writes `<memory>_value`, `<memory>_title` and `<memory>_result` (win, tie, lose against the other
+ * face-down cards) before its option goes on. `memory` empty = `$global.<quest>_<node>`.
+ */
+export interface CardReveal {
+  back: string
+  deck: DeckCard[]
+  memory?: string
+  showAll?: boolean
+  hold?: number
+  say?: string
+  sayOthers?: string
+}
+
+/**
+ * #99 (S3, SagaLib 1.5 SF_Cards): a Dialog node's options as cards or an icon bar. `where`: the
+ * picture column (default: the right side), the text (an empty frame stays there after a pick),
+ * under a banner in its empty side (`column`), or a card stage (a card dialog: across under a banner,
+ * over the text). Card-dialog settings (one-off dialogs, the editor warns): `replace` (the cards'
+ * options leave the option list), `stage`, `reveal`. Sizes as SagaLib reads them (empty = its default).
+ */
+export interface NodeCards {
+  style?: 'cards' | 'icons'
+  where?: 'visual' | 'text' | 'column' | 'stage'
+  width?: number
+  height?: number
+  /** icons: each icon's size. */
+  size?: number
+  radius?: number
+  fit?: 'cover' | 'contain' | 'stretch'
+  /** A fixed card width (centred as a row); empty = the width shared out. */
+  cardWidth?: number
+  /** Room under each picture for the title and its line. */
+  textHeight?: number
+  /** Seconds between cards as they are dealt in. */
+  deal?: number
+  /** A line under the cards with the hovered card's detail (or why it is locked). */
+  detailLine?: boolean
+  /** #99 (SagaLib 1.5): each title line left, center (default) or right (the lines always start at the top of their room); px kept clear each side (default 4); the detail line's alignment. */
+  titleAlign?: 'left' | 'center' | 'right'
+  titlePad?: number
+  detailAlign?: 'left' | 'center' | 'right'
+  replace?: boolean
+  reveal?: CardReveal
+}
+
+/**
+ * #98 (SagaLib 1.5 SF_Layout): a Dialog node's stage layout. Missing on a node = keep the layout
+ * in force (as Visual "keep"); a new picture that doesn't set the layout itself puts the game's back.
+ * `preset`: `default` = the game's layout again; `wide`, `focus`, `tall`, `cinema` (whole layouts,
+ * so they follow each other); `custom` = `text` (sizes as SF_Layout words: 600, more200, less50,
+ * x1.5, base, same; x / y empty = centred / the default's). `picture`: custom only, hide or show
+ * the picture column. `font` and `static` work with any preset (or none: `keep`).
+ */
+export interface NodeLayout {
+  preset: 'keep' | 'default' | 'wide' | 'focus' | 'tall' | 'cinema' | 'custom'
+  text?: { w?: string; h?: string; x?: string; y?: string }
+  picture?: 'hide' | 'show'
+  font?: 'insignia' | 'orbitron' | 'victor' | 'small' | 'large'
+  static?: boolean
+}
+
+/** #98: a slider among the options (vanilla AddSelector): the value goes to `key` (a whole number, while the dialog is open). */
+export interface SelectorDef {
+  key: string; text: string; min: number; max: number; color?: string
+  /** The option (id) the slider shows above; empty = after the options (AddSelector's order, sorted with the options). */
+  before?: string
 }
 
 export type Visual =
@@ -386,6 +487,8 @@ export type Visual =
   | { kind: 'hide' }
   | { kind: 'save' }
   | { kind: 'restore' }
+  /** #97 (SagaLib 1.5): one of the mod's visuals (Visuals page): SF_Visual, shown where its format goes. */
+  | { kind: 'visual'; visual: string }
 
 /** One display placed in a Dialog node's text (§4.9). `at` = paragraph index it comes after (-1 = before the text). */
 export type Display = { at?: number } & (
@@ -409,6 +512,12 @@ export type Display = { at?: number } & (
   | { kind: 'skills'; person: PersonRef }
   | { kind: 'sound'; id: string }
   | { kind: 'music'; id: string }
+  /** #97 (SagaLib 1.5): a visual in the text (SF_Show visual). */
+  | { kind: 'visual'; visual: string }
+  /** #97: swap a layer of a visual shown now (SF_Layer): to an image, a visual, hide, show or reset; cross-faded over seconds. */
+  | { kind: 'layer'; visual: string; layer: string; to: string; seconds?: number }
+  /** #97: move a visual's depth-of-field focus (SF_Focus): to a layer, background, a depth, mouse or off; over seconds. */
+  | { kind: 'focus'; visual: string; target: string; seconds?: number }
 )
 
 // ---------------------------------------------------------------- quests (§4.4)
@@ -523,7 +632,7 @@ export interface Reward {
   loot?: LootRef[]
 }
 
-export type NodeType = 'start' | 'dialog' | 'branch' | 'action' | 'stage' | 'encounter' | 'wait' | 'raid' | 'end' | 'link' | 'note' | 'plugin' | 'fight' | 'group'
+export type NodeType = 'start' | 'dialog' | 'branch' | 'action' | 'stage' | 'encounter' | 'wait' | 'raid' | 'end' | 'link' | 'note' | 'plugin' | 'fight' | 'group' | 'menu'
 
 interface NodeBase { id: string; type: NodeType; x: number; y: number; notes?: string }
 
@@ -537,6 +646,31 @@ export interface DialogNode extends NodeBase {
   text: string
   highlights: string[]
   options: OptionDef[]
+  /**
+   * #97 (SagaLib 1.5 SF_Pages): the options in pages ("Previous page" / "Next page"), for a long list;
+   * `always`: option ids shown on every page (a Back or Leave). The option with the ESC shortcut is
+   * the one Escape picks. Paged options are rebuilt each page: no tooltips, story options, disabling or
+   * show conditions.
+   */
+  pages?: { perPage?: number; always?: string[] }
+  /** #98: the stage layout (SF_Layout); missing = keep the one in force. */
+  layout?: NodeLayout
+  /**
+   * #98: clear the earlier text when this node shows (SagaLib SF_ClearText): the export keeps the
+   * node's own text (SF_ClearText), or clears everything first when the node's text is written
+   * after it (SF_ClearText all + AddText).
+   */
+  clearText?: boolean
+  /** #98: SF_Visual … restart: build the node's visual afresh even when it is on screen already (its entrance plays again). */
+  restartVisual?: boolean
+  /** #98 (vanilla SetPromptText): the line above the options, instead of "You decide to...". */
+  prompt?: string
+  /** #98 (vanilla AddSelector): sliders under the options. */
+  selectors?: SelectorDef[]
+  /** #98: the drawer's two option labels (options marked "drawer" go behind the first). */
+  drawer?: { more?: string; back?: string }
+  /** #99 (SagaLib 1.5 SF_Cards): the options marked as cards shown as a card set (or an icon bar). */
+  cards?: NodeCards
   /** Extra condition / script lines, as rules.csv text. */
   conditions: string[]
   script: string[]
@@ -622,6 +756,10 @@ export type ActionOp =
   | { op: 'item'; item: ItemRef; qty: number }
   | { op: 'set'; key: string; value: string; days?: number }
   | { op: 'unset'; key: string }
+  /** #97 (SagaLib 1.5 SF_Add): add to a number in memory and keep it between limits (by, min, max: numbers or $keys). */
+  | { op: 'add'; key: string; by: string; min?: string; max?: string }
+  /** #98 (SagaLib 1.5 SF_ClearText all): clear the dialog's text (an Action node has no text of its own to keep). */
+  | { op: 'clearText' }
   | { op: 'reward'; reward: string }
   | { op: 'spawn'; encounter: string }
   | { op: 'despawn'; encounter: string }
@@ -719,6 +857,14 @@ export interface FightNode extends NodeBase {
   /** The option that starts the battle (vanilla's: "Engage the automated defenses"). */
   engageText?: string
 }
+/**
+ * #100 (SagaLib 1.5): opens one of the mod's menus (Menus page) over the dialog: SF_Menu <menu>
+ * <quest>_<node>_closed. When the player closes it, SagaLib fires that trigger with
+ * $sagaforge_menu_taken (offers taken this visit) in local memory. Outputs: `taken` (at least one
+ * offer taken; exchanges only) and `closed` (otherwise, or always when `taken` isn't connected).
+ * Neither connected: the dialog keeps the options it had.
+ */
+export interface MenuNode extends NodeBase { type: 'menu'; title?: string; menu: string }
 export interface StageNode extends NodeBase { type: 'stage'; stage: string }
 export interface EncounterNode extends NodeBase { type: 'encounter'; encounter: string }
 export interface WaitNode extends NodeBase {
@@ -801,7 +947,7 @@ export interface NoteNode extends NodeBase { type: 'note'; text: string; w?: num
  */
 export interface GroupNode extends NodeBase { type: 'group'; group: string; values: Record<string, string | number | boolean>; title?: string }
 
-export type QNode = StartNode | DialogNode | BranchNode | ActionNode | StageNode | EncounterNode | WaitNode | RaidNode | EndNode | LinkNode | NoteNode | PluginNode | FightNode | GroupNode
+export type QNode = StartNode | DialogNode | BranchNode | ActionNode | StageNode | EncounterNode | WaitNode | RaidNode | EndNode | LinkNode | NoteNode | PluginNode | FightNode | GroupNode | MenuNode
 
 export interface QEdge {
   id: string

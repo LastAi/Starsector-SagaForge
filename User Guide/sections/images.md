@@ -28,13 +28,16 @@ The list on the left is the kinds of image a mod uses, each with vanilla's size:
 | Mod icon (LunaLib menu) | 40×40 | `graphics/icons/mod` | The mod's icon in LunaLib's settings menu ([Saga › Settings](saga.md#settings)) |
 | Achievement image (MagicLib) | 64×64 | `graphics/icons/achievements` | An unlocked achievement ([Saga › Achievements](saga.md#achievements)) |
 | Tech icon (Vaults of Knowledge) | 320×320 | `graphics/icons/tech` | A research tech ([Saga › Research](saga.md#research)) |
-| Original (not in the game) | as it is | `sagaforge/originals` | Your source pictures, kept as they are (see [Originals](#originals)) |
+| Visual image (SagaLib) | as it is | `graphics/visuals` | Pictures and layers of the mod's visuals ([Visuals](visuals.md)); a GIF becomes a sprite sheet |
+| Original (not in the game) | as it is | `sagaforge/originals` | Your source pictures, kept as they are, and cut into crops (see [Originals](#originals)) |
+| Crops (of originals) | read only | | Every crop of every original, in one list (see [Crops](#crops)) |
 
 Flags and crests share one folder: a file whose name contains `crest` counts as a crest.
 
 ### The image grid
 
 Picking a kind shows the mod's images of that kind as thumbnails, with each file's name and size.
+The thumbnails come in three sizes: **S**, **M** and **L** (top right).
 An image waiting for Save says so. When images aren't at vanilla's size, a note above the grid
 says how many (the game shows them scaled); import them again to fix it.
 
@@ -49,6 +52,25 @@ for you: they are kept in `sagaforge/project.json` and never exported.
 
 **Delete…** deletes the selected images. It asks first and lists where each one is used; the
 files are removed (and backed up to `sagaforge/backups`) when you **Save**.
+
+**Rename…** (in the viewer, or with one image selected) gives an image a new name. The file takes
+it when you **Save**, and everything that uses the image follows: scenes, people, icons, and an
+illustration's key.
+
+### The viewer
+
+Double-click a thumbnail (or select it and press Space) to see the picture large. **Fit** shows it
+whole, **100%** at its real size (F switches between them); the background is black, grey or
+checkers; ← and → step through the kind's images, Esc closes. On the right: its size, file size
+and path, **Used in** (every quest, person, item or visual that shows it), and what you can do with
+it:
+
+- **Replace…**: a new picture under the same name, so every use shows the new one.
+- **Point uses at…**: every use shows another of the mod's images instead.
+- **Make a game image…** (originals only): imports it as a game image of another kind.
+- **Rename…**, **Show in folder** and **Delete…**.
+
+![The viewer: an illustration of Heliopolis, with where the mod uses it](../img/images-viewer.png)
 
 Illustrations are used by a **key**, not by their path: on Export, Saga Forge registers each of
 the mod's illustrations under its file name in the mod's `data/config/settings.json`
@@ -94,6 +116,54 @@ Export can put the originals into the release zip (**with the original images**,
 [Export and Release](export.md)).
 
 ![The Other Captain's originals: concept art and full-size portraits](../img/images-originals.png)
+
+**Crops.** The pictures of the mod's [visuals](visuals.md), cards and menus don't have to be copies:
+they can be **crops**, parts of an original. Double-click an original to open its crops editor:
+
+- **+ Crop** adds a crop in the shape picked next to it (the visual formats: a banner, a square, a
+  portrait …) or a free shape. Drag a crop to move it, drag a corner to resize it (its shape stays);
+  the arrow keys move it one pixel (Shift: 10). A dashed line shows the room its slack and parallax
+  need.
+- **Detail** says how sharp the crop is in game, against the 819 × 512 file vanilla uses for a full
+  picture: **green** at 1.00 and up, **yellow** down to vanilla's own illustrations (0.34), **red**
+  below. A free shape has no size of its own, so the list shows where it is used instead ("Banner
+  scene › left, 132 × 210, 0.17", through nested visuals and image sets), and **Stored for** is the
+  width that decides how many of the original's pixels Export keeps (it follows the largest use; **own
+  size** pins it).
+- **Grid…** cuts a sheet into crops in one go: columns × rows (or only the first N), a border, gaps,
+  and names in reading order (a deck: `h_a`, `h_2` …) or a prefix and a number. An image set's **Add
+  the crops of an original** then makes a deck of them ([Visuals › Image sets](visuals.md#image-sets)).
+- **Files** shows what Export builds from the crops, with the video memory each way costs: **each
+  crop its own file**, the **suggested** grouping (the cheapest; made again as the crops change),
+  **the whole image** (any crop can move anywhere without a rebuild), or your own. Moving a crop
+  inside its file needs no rebuild.
+- **Credits**: whose picture it is (**mine** or **someone else's**), the author, the source and the
+  licence (see below).
+- **Hints** list what to look at, such as a crop that wants more detail than the original has.
+
+![The tax collector's original with its banner crop: detail 0.50, one file of 2 MB](../img/images-original-editor.png)
+
+**Export builds the files** into `graphics/sagaforge/`, rebuilding only what changed. Select several
+originals and **Pack estimate…** packs their files together where that saves video memory; **Build:
+per image / optimized** (top) picks which one Export builds (the per-image files are always kept).
+When the crops of a packed file change, it falls back to per image with a warning in Problems until
+you **Re-optimize**. An original replaced by a file of another size gets a warning when every crop
+still fits, an error when one doesn't.
+
+**Someone else's images** (vanilla's, another mod's) are used where they are, never copied, not even
+a part: **+ Use a game image…** adds one as an original, and its crops are drawn from the game's own
+file. Import refuses a copy of someone else's image unless you tick **I have permission to use a
+copy**. Export writes `IMAGE_CREDITS.csv` into the mod: every image of others it uses (in place, or
+copied with permission), with its source, author and note. Your own images are left out.
+
+### Crops
+
+**Crops (of originals)** lists every crop of every original in one read-only list: a thumbnail, its
+original, shape and coloured detail, "2 uses" or "not used yet" for a free shape. Filter it by
+original; double-click one for a large view with its details (place, sharpness, the file it is built
+into) and **Open in its original**, which opens the crops editor with that crop selected.
+
+![Images › Crops: The Other Captain's crops](../img/images-crops.png)
 
 ### The image picker
 
@@ -150,3 +220,16 @@ the field with the new image.
 
 For a portrait the People tab also has its own way to pick one (see
 [People › Use your own portrait](people.md#use-your-own-portrait)).
+
+### Cut crops from an original
+
+1. Import the source picture with the kind **Original (not in the game)** (see
+   [Import images](#import-images)), or **+ Use a game image…** for one of vanilla's.
+2. Double-click it in the grid: its crops editor opens.
+3. Pick a shape next to **+ Crop** (for a banner of The Other Captain's tax collector: **E Banner
+   165**) and press **+ Crop**. Drag the crop over the part you want; drag a corner to resize it.
+4. Look at its **detail**: green is sharp, yellow is as sharp as vanilla's illustrations, red will
+   look blurry in game. A larger crop or a larger original helps.
+5. **Save**. The crop can now be picked anywhere an image is: choose **crop** in front of the field
+   (a visual's picture, a layer, a card, a menu page) and then the crop.
+6. **Export** builds the crop's file into `graphics/sagaforge/`.

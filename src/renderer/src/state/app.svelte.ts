@@ -6,7 +6,7 @@ import { defsFor } from '../../../shared/defs'
 import { indexView } from '../../../shared/indexview'
 import type { GameDefinitions } from '../../../shared/defs/types'
 
-export type PageId = 'saga' | 'factions' | 'people' | 'items' | 'quests' | 'locations' | 'encounters' | 'fleets' | 'images' | 'dialog' | 'problems' | 'translation'
+export type PageId = 'saga' | 'factions' | 'people' | 'items' | 'quests' | 'locations' | 'encounters' | 'fleets' | 'images' | 'visuals' | 'menus' | 'dialog' | 'problems' | 'translation'
 
 export const PAGES: { id: PageId; label: string }[] = [
   { id: 'saga', label: 'Saga' },
@@ -18,6 +18,10 @@ export const PAGES: { id: PageId; label: string }[] = [
   { id: 'encounters', label: 'Encounters' },
   { id: 'fleets', label: 'Fleets' },
   { id: 'images', label: 'Images' },
+  // #97 (SagaLib 1.5): the mod's visuals for dialog nodes
+  { id: 'visuals', label: 'Visuals' },
+  // #100 (SagaLib 1.5): exchanges and documents opened over the dialog
+  { id: 'menus', label: 'Menus' },
   { id: 'dialog', label: 'Dialog' },
   { id: 'problems', label: 'Problems' }
 ]
@@ -141,9 +145,14 @@ export const images = {
   }
 }
 
+/** #67 U55: each image URL's file size (the Images viewer shows it; the page's CSP doesn't let it fetch blob: URLs). */
+const urlBytes = new Map<string, number>()
+export const imageBytes = (url: string | null | undefined): number | null => (url ? urlBytes.get(url) ?? null : null)
 function toUrl(d: ImageData | null): string | null {
   if (!d) return null
-  return URL.createObjectURL(new Blob([d.bytes as BlobPart], { type: d.mime }))
+  const url = URL.createObjectURL(new Blob([d.bytes as BlobPart], { type: d.mime }))
+  urlBytes.set(url, (d.bytes as { byteLength?: number; length?: number }).byteLength ?? (d.bytes as { length?: number }).length ?? 0)
+  return url
 }
 
 const fontCache = new Map<string, Promise<FontData | null>>()

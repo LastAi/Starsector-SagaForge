@@ -127,19 +127,20 @@ describe('Version.class in starfarer_obf.jar', () => {
     expect(parseGameVersion(v)).not.toBeNull()
   })
 
-  it.skipIf(!fs.existsSync('D:/Starsector_98_5a/starsector-core/starfarer_obf.jar'))('reads 0.98.5a-RC5 from a fresh 0.98.5a install (no log)', () => {
-    expect(readGameVersion(['D:/Starsector_98_5a/starsector-core'])).toBe('0.98.5a-RC5')
+  // the second install is updated now and then (RC5, RC10 on 2026-12-14): any 0.98.5a RC
+  it.skipIf(!fs.existsSync('D:/Starsector_98_5a/starsector-core/starfarer_obf.jar'))('reads 0.98.5a-RC<n> from a fresh 0.98.5a install (no log)', () => {
+    expect(readGameVersion(['D:/Starsector_98_5a/starsector-core'])).toMatch(/^0\.98\.5a-RC\d+$/)
   })
 })
 
 describe('0.98.5a definitions', () => {
   it('picks the definitions by version', () => {
-    expect(knownDefs()).toEqual(['0.98a-RC8', '0.98.5a-RC5'])
+    expect(knownDefs()).toEqual(['0.98a-RC8', '0.98.5a-RC10'])
     expect(defsFor('0.98a-RC8').gameVersion).toBe('0.98a-RC8')
-    expect(defsFor('0.98.5a-RC5').gameVersion).toBe('0.98.5a-RC5')
-    expect(defsFor('0.98.5a-RC9').gameVersion).toBe('0.98.5a-RC5')
+    expect(defsFor('0.98.5a-RC5').gameVersion).toBe('0.98.5a-RC10')
+    expect(defsFor('0.98.5a-RC9').gameVersion).toBe('0.98.5a-RC10')
     // unknown or undetected: the newest
-    expect(defsFor(null).gameVersion).toBe('0.98.5a-RC5')
+    expect(defsFor(null).gameVersion).toBe('0.98.5a-RC10')
   })
 
   it('adds the new commands, ids and tokens only for 0.98.5a', () => {

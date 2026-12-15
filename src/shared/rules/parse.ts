@@ -39,6 +39,9 @@ export function tokenize(line: string): string[] {
   let had = false
   for (let i = 0; i < line.length; i++) {
     const c = line[i]
+    // #98: as the game's Misc.tokenize: a backslash takes the next character as it is (vanilla's
+    // AddText "\"Excellent. Thank you for your efforts.\"" keeps its quotes)
+    if (c === '\\' && i + 1 < line.length) { cur += line[++i]; had = true; continue }
     if (c === '"') { quoted = !quoted; had = true; continue }
     if (!quoted && /\s/.test(c)) {
       if (cur || had) out.push(cur)
@@ -125,6 +128,15 @@ export function textVariants(text: string): string[] {
   }
   return parts.map((p) => p.join('\n').replace(/^\n+|\n+$/g, '')).filter((p, i, a) => p || a.length === 1)
 }
+
+/**
+ * #98: a quoted rule-command parameter that keeps double quotes and backslashes (the game's
+ * Misc.tokenize reads `\"` as a quote; vanilla's rules do this in AddText). A line break becomes a
+ * space: a script line can't hold one.
+ */
+export const quoteArg = (s: string) => `"${s.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+/** The reverse of quoteArg's escaping, for text read from inside quotes. */
+export const unescapeArg = (s: string) => s.replace(/\\(.)/g, '$1')
 
 /** Paragraphs of a text (blank lines separate them, as in the game's text panel). */
 export const paragraphs = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)

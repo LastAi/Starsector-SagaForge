@@ -47,6 +47,8 @@ export function newNode(type: NodeType, id: string, x: number, y: number): QNode
     case 'plugin': return { ...base, type, title: '', className: '', args: [], results: [] }
     // #67 U3 (SagaLib 1.4): a fight on the spot (SF_Fight), the fleet set on the node
     case 'fight': return { ...base, type, title: 'Defenders', fleet: { faction: 'derelict', size: 'fp', points: 60, quality: 0.5 } }
+    // #100 (SagaLib 1.5): opens one of the mod's menus (the inspector picks which)
+    case 'menu': return { ...base, type, title: '', menu: '' }
     // #67 U43: a placed node group (the caller sets which)
     case 'group': return { ...base, type, group: '', values: {} }
   }
@@ -98,6 +100,8 @@ export function handlesOf(n: QNode, groups?: NodeGroupDef[]): { id: string; labe
     // #67 U3: vanilla's defender battle: beaten, or the player left (or lost)
     case 'fight': return [{ id: 'won', label: 'Won' }, { id: 'left', label: 'Left' }]
     case 'end': return [{ id: 'next', label: '' }]
+    // #100: after the menu closes: an offer was taken this visit, or not (or always "Closed" when "Took an offer" isn't connected)
+    case 'menu': return [{ id: 'taken', label: 'Took an offer' }, { id: 'closed', label: 'Closed' }]
     // #79: one output per declared result, then "next" for no result, another result or a failure
     case 'plugin': {
       const rs = [...new Set(n.results.filter((r) => r && r !== 'next'))]

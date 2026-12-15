@@ -1,5 +1,7 @@
 /** Item checks (PLAN.md §4.7): new ids only, prefixed, not colliding with the game or any installed mod. */
 import type { Problem } from '../api'
+import { parseImageRef, visualFiles } from '../visuals'
+import { menuImages } from '../menus'
 import { isIconPath } from '../research'
 import type { CheckContext } from '.'
 import { prefixProblem, ID_PATTERN } from '.'
@@ -45,6 +47,10 @@ export function imagePaths(model: CheckContext['model']): string[] {
   for (const c of model.project.questSkip ?? []) if (c.image) out.add(c.image)
   // #77: the mod's own tech icons (Vaults of Knowledge)
   for (const t of model.research?.techs ?? []) if (isIconPath(t.icon)) out.add(t.icon!)
+  // #97: images the mod's visuals load by path
+  for (const p of visualFiles(model)) out.add(p)
+  // #100: pictures the mod's menus load by path
+  for (const p of menuFiles(model)) out.add(p)
   return [...out]
 }
 
@@ -68,5 +74,16 @@ export function missingImageProblems(ctx: CheckContext): Problem[] {
   for (const a of ctx.model.project.achievements ?? []) if (a.image && files[a.image] === false) out.push({ level: 'error', area: 'Achievements', message: `Achievement "${a.name || a.id}": image ${a.image} doesn't exist in the mod, the game or an installed mod.`, ref: { page: 'saga', id: 'achievements', sub: a.id } })
   for (const c of ctx.model.project.questSkip ?? []) if (c.image && files[c.image] === false) out.push({ level: 'error', area: 'Quest skip', message: `Quest chain "${c.name || c.id}": image ${c.image} doesn't exist in the mod, the game or an installed mod.`, ref: { page: 'saga', id: 'questskip', sub: c.id } })
   for (const x of ctx.model.research?.techs ?? []) if (isIconPath(x.icon) && files[x.icon!] === false) out.push({ level: 'error', area: 'Research', message: `Tech "${x.name || x.id}": icon ${x.icon} doesn't exist in the mod, the game or an installed mod (Vaults of Knowledge shows a missing texture).`, ref: { page: 'saga', id: 'research', sub: x.id } })
+  // #100: a menu's picture, an offer's icon or a page's picture given as a file
+  for (const md of ctx.model.menus ?? []) for (const u of menuImages(md)) {
+    const p = parseImageRef(u.ref)
+    if (p.kind === 'file' && files[filePart(p.path)] === false) out.push({ level: 'error', area: 'Menu', message: `${u.where}: ${p.path} doesn't exist in the mod, the game or an installed mod (SagaLib draws nothing there).`, ref: { page: 'menus', id: md.id } })
+  }
   return out
+}
+
+const filePart = (p: string) => (p.includes('#') ? p.slice(0, p.lastIndexOf('#')) : p)
+/** #100: the image files the mod's menus name by path. */
+function menuFiles(model: CheckContext['model']): string[] {
+  return (model.menus ?? []).flatMap((md) => menuImages(md)).map((u) => parseImageRef(u.ref)).flatMap((p) => (p.kind === 'file' ? [filePart(p.path)] : []))
 }

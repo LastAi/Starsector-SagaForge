@@ -5,11 +5,16 @@
   import ImageView from '../ui/ImageView.svelte'
   import RefButton from '../ui/RefButton.svelte'
   import { fullName } from '../../../shared/personname'
-  import type { ActionNode, ActionOp, BranchNode, FightNode, PluginNode, QNode, QuestPlan } from '../../../shared/model'
-  import { pluginClassChoices, removePluginResult, renamePluginResult } from '../../../shared/plugins'
+  import type { ActionNode, ActionOp, BranchNode, FightNode, MenuNode, PluginNode, QNode, QuestPlan } from '../../../shared/model'
+  import { newMenu, menuUses } from '../../../shared/menus'
+  import { describedArgs, pluginClassChoices, pluginDefOf, PLUGIN_RESULT_RE, removePluginResult, renamePluginResult } from '../../../shared/plugins'
+  import { pluginDefsNow, sharedVisuals } from '../state/shared.svelte'
+  import { visualsWithShared } from '../../../shared/visuals'
   import PluginFields from './PluginFields.svelte'
   import { uniqueId, setWaitMode, firstStageOf } from '../../../shared/quest'
   import StartQuestOp from './StartQuestOp.svelte'
+  import AddNumberOp from './AddNumberOp.svelte'
+  import { varKey } from '../../../shared/play'
   import { newEncounter } from '../../../shared/encounters'
   import { branchPool, chances } from '../../../shared/pools'
   import { play, playModel } from './play.svelte'
@@ -51,7 +56,7 @@
     try {
       // #60: as exported (mod conditions folded into rule conditions)
       const lq = playModel()?.quests.find((x) => x.id === quest.id) ?? quest
-      const c = compileQuest(lq, { sagalib: true, phrases: [...m.phrases, ...m.people.flatMap((p) => p.phrases)], itemKind: itemKindLookup(m.items, app.index?.items ?? []), lockedEntities: lockedEntityIds(m.quests), groups: m.nodeGroups, prefix: m.project.prefix })
+      const c = compileQuest(lq, { sagalib: true, phrases: [...m.phrases, ...m.people.flatMap((p) => p.phrases)], itemKind: itemKindLookup(m.items, app.index?.items ?? []), lockedEntities: lockedEntityIds(m.quests), groups: m.nodeGroups, prefix: m.project.prefix, visuals: visualsWithShared(m.visuals, sharedVisuals()), menus: m.menus })
       // #67 U43: a placed group's rules are its nodes'
       return c.rows.filter((r) => chartNodeOf(c.nodeOf[r.id] ?? '') === node.id)
     } catch { return [] }
@@ -127,6 +132,8 @@
     { op: 'targetCredits', label: "Credits for the target's goods", help: "Pays credits worth a multiple of a commodity target's goods: multiple × base price × amount (its _value). 1 = what the goods cost at base price; 1.5 = half again. Needs SagaLib 1.4." },
     { op: 'startQuest', label: 'Start another quest', help: `Starts a quest of this mod whose start is "started by another quest", without an offer, at the stage you pick (its journal entry, marker and that stage's Arrive nodes are there at once). Its own first Stage node doesn't run: "only mark it active" leaves it with no step until something sets one.` },
     { op: 'unset', label: 'Clear a flag', help: 'Removes a memory key from the save.' },
+    { op: 'add', label: 'Add to a number', help: 'Adds to or takes from a number and keeps it between limits, e.g. hearts that stay 0–5. Pick one of the quest\'s number variables (or make one with + New number). Amounts and limits can also be memory keys ($global.hp_max). Needs SagaLib 1.5.' },
+    { op: 'clearText', label: 'Clear the text', help: "Clears the dialog's text, for a fresh page (SF_ClearText all; unlike vanilla's ClearText it keeps a layout in force). A Dialog node can do the same with its own text kept: Presentation › Clear earlier text. Needs SagaLib 1.5." },
     { op: 'progress', label: 'Add progress', help: 'One-time points for one of the mod\'s progress events (Saga › Progress), listed with the text in its one-time factors; starts the event if it isn\'t running. Negative points lower it. Needs SagaLib 1.2.' },
     { op: 'startBounty', label: 'Start a MagicLib bounty', help: 'The player takes a MagicLib bounty, as if accepted on MagicLib\'s bounty board: MagicLib picks its place, spawns the fleet, adds its intel and pays its reward when it ends. Once: a bounty already taken or ended stays as it is. Without MagicLib it does nothing, so test "MagicLib bounty … unavailable" in a Branch before and tell the player. Later dialog tests how it went (Branch conditions "MagicLib bounty …"). Needs SagaLib 1.3.' },
     { op: 'achievement', label: 'Unlock a MagicLib achievement', help: "Unlocks one of the mod's MagicLib achievements (Saga › Achievements), with MagicLib's notice in the dialog. MagicLib keeps achievements outside the save, so it stays unlocked in every playthrough; unlocking it again does nothing. Without MagicLib nothing happens and the dialog goes on. Needs SagaLib 1.3." },
@@ -150,7 +157,7 @@
     const v = quest.variables[0]
     const fresh: Record<ActionOp['op'], ActionOp> = {
       // walk F31: a value that fits the variable's type (a number variable got "true")
-      set: { op: 'set', key: v ? `$global.${qid}_${v.name}` : `$global.${qid}_flag`, value: !v || v.type === 'bool' ? 'true' : v.type === 'number' ? String((Number(v.initial) || 0) + 1) : v.initial || '' }, unset: { op: 'unset', key: `$global.${qid}_flag` },
+      set: { op: 'set', key: v ? `$global.${qid}_${v.name}` : `$global.${qid}_flag`, value: !v || v.type === 'bool' ? 'true' : v.type === 'number' ? String((Number(v.initial) || 0) + 1) : v.initial || '' }, unset: { op: 'unset', key: `$global.${qid}_flag` }, add: { op: 'add', key: v && v.type === 'number' ? `$global.${qid}_${v.name}` : `$global.${qid}_count`, by: '1' },
       credits: { op: 'credits', amount: 1000 }, rep: { op: 'rep', faction: factions[0] ?? '', amount: 5 }, item: { op: 'item', item: '', qty: 1 },
       reward: { op: 'reward', reward: quest.rewards[0]?.id ?? '' }, storyPoints: { op: 'storyPoints', amount: 1 }, xp: { op: 'xp', amount: 1000 },
       spawn: { op: 'spawn', encounter: m.encounters[0]?.id ?? '' }, despawn: { op: 'despawn', encounter: m.encounters[0]?.id ?? '' },
@@ -164,7 +171,8 @@
       achievement: { op: 'achievement', achievement: achievements[0]?.id ?? '' },
       unlockResearch: { op: 'unlockResearch', tech: questTechs[0]?.id ?? '' },
       grantResearch: { op: 'grantResearch', tech: '' },
-      plugin: { op: 'plugin', className: firstPluginClass(), args: [] }
+      plugin: { op: 'plugin', className: firstPluginClass(), args: [] },
+      clearText: { op: 'clearText' }
     }
     ed<ActionNode>((n) => { n.ops.push(fresh[op]) })
   }
@@ -282,6 +290,7 @@
       <span class="opl">{info?.label}</span>
       {#if op.op === 'set'}<input type="text" class="mono" value={op.key} title="Memory key" onchange={(e) => setOp(i, 'key', e.currentTarget.value)} /><RefButton ref="rules-memory-keys" title="Memory keys: opens the reference" /><span>=</span><input type="text" class="mono short" value={op.value} title="Value" onchange={(e) => setOp(i, 'value', e.currentTarget.value)} />
       {:else if op.op === 'unset'}<input type="text" class="mono" value={op.key} title="Memory key" onchange={(e) => setOp(i, 'key', e.currentTarget.value)} /><RefButton ref="rules-memory-keys" title="Memory keys: opens the reference" />
+      {:else if op.op === 'add'}<AddNumberOp {op} {qid} variables={quest.variables} onSet={(k, v) => setOp(i, k, v)} onNewVariable={(name) => editQuest(qid, (q) => { if (!q.variables.some((x) => x.name === name)) q.variables.push({ name, type: 'number', scope: 'quest', initial: '0' }); const n = q.nodes.find((x) => x.id === node.id); if (n?.type === 'action') { const o = n.ops[i]; if (o?.op === 'add') o.key = varKey(qid, name) } })} />
       {:else if op.op === 'credits' || op.op === 'storyPoints' || op.op === 'xp'}<input type="number" value={op.amount} title="Amount" onchange={(e) => setOp(i, 'amount', Number(e.currentTarget.value))} />
       {:else if op.op === 'rep'}
         <!-- H6: a faction, a named person (AdjustRepPerson), or the person you are talking to -->
@@ -377,6 +386,36 @@
       </Field>
     {/if}
   </div>
+{:else if node.type === 'menu'}
+  <!-- #100 (SagaLib 1.5): SF_Menu <menu> <quest>_<node>_closed -->
+  {@const md = (m.menus ?? []).find((x) => x.id === node.menu)}
+  <p class="f-help">Opens one of the mod's menus over the dialog: an exchange (offers for a currency) or a document (pages). When the player closes it, the dialog goes on here. <b>Took an offer</b>: at least one offer was taken this visit. <b>Closed</b>: otherwise (or every time, when "Took an offer" isn't connected). Neither connected: the dialog keeps the options it showed, so the player can open the menu again. Needs SagaLib 1.5.</p>
+  <div class="grid2">
+    <Field label="Title" for="mn-ti" help="Only for the chart.">
+      <input id="mn-ti" type="text" value={node.title ?? ''} onchange={(e) => { const v = e.currentTarget.value; ed<MenuNode>((n) => { n.title = v }) }} />
+    </Field>
+    <Field label="Menu" for="mn-m" help="One of the mod's menus (Menus page).">
+      <div class="row">
+        <select id="mn-m" value={node.menu} onchange={(e) => { const v = e.currentTarget.value; ed<MenuNode>((n) => { n.menu = v }) }}>
+          <option value="">—</option>
+          {#each m.menus ?? [] as x (x.id)}<option value={x.id}>{x.title || x.id} ({x.type}){x.inactive ? ' (inactive)' : ''}</option>{/each}
+          {#if node.menu && !md}<option value={node.menu}>{node.menu} (missing)</option>{/if}
+        </select>
+        {#if md}<button onclick={() => app.go('menus', md.id)} title="Open it on the Menus page">Edit…</button>{/if}
+        <button title="A new menu on the Menus page, opened from here" onclick={async () => {
+          const type = (await app.ask('New menu: "exchange" (offers) or "document" (pages)?', 'exchange', 'Create'))?.trim()
+          if (type !== 'exchange' && type !== 'document') return
+          const id = uniqueId(`${m.project.prefix ?? ''}${type === 'exchange' ? 'exchange' : 'document'}`, (m.menus ?? []).map((x) => x.id))
+          project.change((mm) => { mm.menus = [...(mm.menus ?? []), newMenu(id, type)] })
+          ed<MenuNode>((n) => { n.menu = id })
+        }}>+ New</button>
+      </div>
+    </Field>
+  </div>
+  {#if md}
+    {@const uses = menuUses(m.quests, md.id).filter((u) => !(u.quest === qid && u.node === node.id))}
+    <p class="muted small">{md.type === 'exchange' ? `An exchange with ${md.offers.length} offer${md.offers.length === 1 ? '' : 's'}.` : `A document of ${md.pages.length} page${md.pages.length === 1 ? '' : 's'}: nothing can be taken, so use "Closed".`}{uses.length ? ` Also opened by ${uses.map((u) => `${u.quest} › ${u.node}`).join(', ')}.` : ''} Branches after it can test the visit and each offer's counter (condition templates "${md.title || md.id}: …").</p>
+  {/if}
 {:else if node.type === 'fight'}
   <!-- #67 U3 (task #82): a fight on the spot, like vanilla's salvage defenders (SF_Fight, SagaLib 1.4) -->
   {@const F = (fn: (n: FightNode) => void) => ed<FightNode>(fn)}
@@ -525,14 +564,16 @@
       <input id="pl-t" type="text" value={node.title ?? ''} onchange={(e) => { const v = e.currentTarget.value; P((n) => { n.title = v || undefined }) }} />
     </Field>
   </div>
-  <PluginFields className={node.className} args={node.args} onClass={(v) => P((n) => { n.className = v })} onArgs={(a) => P((n) => { n.args = a })} />
+  <PluginFields className={node.className} args={node.args} onClass={(v) => P((n) => { n.className = v; const d = pluginDefOf(pluginDefsNow(), v); if (d) { if (!n.results.length) n.results = d.results.map((r) => r.id).filter((r) => PLUGIN_RESULT_RE.test(r)); n.args = describedArgs(d, n.args) } })} onArgs={(a) => P((n) => { n.args = a })} />
+  {@const pdef = pluginDefOf(pluginDefsNow(), node.className)}
+  {@const pmissing = pdef ? pdef.results.map((r) => r.id).filter((r) => PLUGIN_RESULT_RE.test(r) && !node.results.includes(r)) : []}
   <div class="grid2">
     <Field label="Results" help="The result ids the plugin may return (letters, digits, _; exactly as the Java returns them), one output each on the chart. None: the quest always goes on at the one output.">
       <div class="col">
         {#each node.results as r, ri (ri)}
-          <span class="row"><input type="text" class="mono" value={r} title="A result id the plugin returns" onchange={(e) => renameResult(r, e.currentTarget)} /><button class="mini" title="Remove this result and its link" onclick={() => editQuest(qid, (q) => removePluginResult(q, node.id, r))}>✕</button></span>
+          <span class="row"><input type="text" class="mono" value={r} title={pdef?.results.find((x) => x.id === r)?.help || "A result id the plugin returns"} onchange={(e) => renameResult(r, e.currentTarget)} />{#if pdef && !pdef.results.some((x) => x.id === r)}<span class="warn small" title="Saga › Plugins doesn't list this result for the class">not described</span>{/if}<button class="mini" title="Remove this result and its link" onclick={() => editQuest(qid, (q) => removePluginResult(q, node.id, r))}>✕</button></span>
         {/each}
-        <span><button class="mini" onclick={addResult}>+ result</button></span>
+        <span><button class="mini" onclick={addResult}>+ result</button>{#if pmissing.length}<button class="mini" onclick={() => P((n) => { n.results.push(...pmissing) })} title="Saga › Plugins lists these results for the class">+ described: {pmissing.join(", ")}</button>{/if}</span>
       </div>
     </Field>
   </div>

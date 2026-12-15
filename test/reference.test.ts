@@ -13,7 +13,7 @@ describe('reference pages (R8)', () => {
       // #67 U34: pages for the fields that pick a game thing by name
       'locations-entity-types', 'locations-entity-tags', 'locations-planet-types', 'locations-star-types', 'locations-industries', 'locations-submarkets',
       'loot-drop-groups', 'factions-blueprint-tags', 'factions-skills', 'quests-raid-icons', 'saga-research-icons', 'rules-options', 'general-rep-levels', 'rules-commands', 'rules-conditions', 'rules-condition-scopes', 'rules-triggers', 'rules-memory-keys', 'rules-tokens',
-      'quests-node-types', 'quests-start-kinds', 'quests-variables', 'quests-target-criteria', 'quests-ruins-sizes', 'quests-visuals', 'quests-raid-danger',
+      'quests-node-types', 'quests-start-kinds', 'quests-variables', 'quests-target-criteria', 'quests-ruins-sizes', 'quests-visuals', 'quests-presentation', 'quests-cards', 'quests-raid-danger',
       'encounters-spawn', 'encounters-behaviour', 'locations-surveyed', 'items-presets', 'saga-intel-tabs', 'saga-achievement-rarity', 'quests-bounty-board',
       'factions-nex-alignments', 'factions-nex-start-fleets', 'general-music'])
     expect(s[0].rows.length).toBe(defs.ranks.length)

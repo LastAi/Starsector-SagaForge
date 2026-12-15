@@ -7,6 +7,7 @@ import { parseCondition } from '../../../shared/rules/parse'
 import { Engine, builtinCondition, compileRules } from '../../../shared/rules/engine'
 import { contextFrom } from '../../../shared/rules/context'
 import { buildRegistry, type FlagEntry } from '../../../shared/flags'
+import { sharedPlugins } from './shared.svelte'
 import { handRules } from '../../../shared/export/blocks'
 import { app } from './app.svelte'
 import { project } from './project.svelte'
@@ -50,7 +51,7 @@ export function flagRegistry(): Map<string, FlagEntry> {
   const m = project.m
   if (!m || !project.loaded) return new Map()
   if (cache && Date.now() - cache.at < 2000) return cache.reg
-  const reg = buildRegistry(m, handRules(project.loaded.files['data/campaign/rules.csv']?.text, project.loaded.sourceId), app.rules?.filter((r) => r.sourceId !== project.loaded?.sourceId) ?? [])
+  const reg = buildRegistry(m, handRules(project.loaded.files['data/campaign/rules.csv']?.text, project.loaded.sourceId), app.rules?.filter((r) => r.sourceId !== project.loaded?.sourceId) ?? [], [], sharedPlugins())
   cache = { at: Date.now(), reg }
   return reg
 }

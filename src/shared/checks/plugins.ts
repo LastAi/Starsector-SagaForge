@@ -6,12 +6,15 @@
  */
 import type { Problem } from '../api'
 import type { CheckContext } from './index'
-import { CLASS_NAME_RE, PLUGIN_KEY_RE, PLUGIN_RESERVED, PLUGIN_RESULT_RE, SAGA_PLUGIN_INTERFACE, pluginUses, unquotedOperator } from '../plugins'
+import { CLASS_NAME_RE, PLUGIN_KEY_RE, PLUGIN_RESERVED, PLUGIN_RESULT_RE, SAGA_PLUGIN_INTERFACE, pluginUses, shortClass, unquotedOperator } from '../plugins'
 
 export function pluginProblems(ctx: CheckContext): Problem[] {
   const m = ctx.model
   const out: Problem[] = []
-  const uses = pluginUses(m)
+  const all = pluginUses(m)
+  // shared plugins: a class another installed mod describes is that mod's (its jar, not this one's); Mods checks its listing
+  const shared = new Map((ctx.index.sagaPlugins ?? []).filter((d) => d.from !== ctx.loaded?.sourceId).map((d) => [d.className, d]))
+  const uses = all.filter((u) => !shared.has(u.className.trim()))
   const jars = ctx.loaded?.jars
   if (uses.length && jars) {
     if (!jars.length) out.push({ level: 'warning', area: 'Plugins', key: 'pluginnojar', ref: uses[0].ref, message: `The mod runs ${uses.length === 1 ? 'a plugin class' : `${uses.length} plugin calls`} (${uses[0].where}${uses.length > 1 ? ', …' : ''}), but its mod_info.json lists no jar under "jars": the game won't find the class. Build the mod's jar and add it, e.g. "jars": ["jars/${ctx.loaded.modInfo.id}.jar"].` })
@@ -19,11 +22,20 @@ export function pluginProblems(ctx: CheckContext): Problem[] {
   }
   const known = new Map((jars ?? []).flatMap((j) => j.classes.map((c) => [c.name, { plugin: c.plugin, jar: j.path }] as const)))
   const readable = (jars ?? []).some((j) => j.found)
-  for (const u of uses) {
+  for (const u of all) {
     const cls = u.className.trim()
+    const sd = shared.get(cls)
     if (!cls) { out.push({ level: 'error', area: 'Plugins', key: `pluginnoclass:${u.key}`, ref: u.ref, message: `${u.where}: no plugin class yet. Pick one of the mod's classes (the full name, e.g. data.scripts.MyPlugin).` }); continue }
     if (!CLASS_NAME_RE.test(cls)) { out.push({ level: 'error', area: 'Plugins', key: `pluginbadclass:${u.key}`, ref: u.ref, message: `${u.where}: "${cls}" isn't a Java class name (package.Class, letters, digits, _ and $).` }); continue }
-    if (jars?.length && readable) {
+    if (sd) {
+      // shared plugins: the args as the providing mod describes them
+      for (const a of u.args) {
+        const key = a.key.trim(), val = a.value.trim()
+        const d = sd.args.find((x) => x.key === key)
+        if (key && !d && sd.args.length && !(PLUGIN_RESERVED as readonly string[]).includes(key)) out.push({ level: 'info', area: 'Plugins', key: `pluginargunk:${u.key}:${key}`, ref: u.ref, message: `${u.where}: ${sd.fromName}'s ${shortClass(cls)} doesn't describe the argument "${key}" (it takes ${sd.args.map((x) => x.key).join(', ')}); it may ignore it.` })
+        else if (d?.choices?.length && val && !val.startsWith('$') && !d.choices.includes(val)) out.push({ level: 'warning', area: 'Plugins', key: `pluginargval:${u.key}:${key}`, ref: u.ref, message: `${u.where}: "${val}" isn't one of the values ${sd.fromName}'s ${shortClass(cls)} takes for ${key} (${d.choices.join(', ')}).` })
+      }
+    } else if (jars?.length && readable) {
       const k = known.get(cls)
       if (!k) out.push({ level: 'warning', area: 'Plugins', key: `pluginclass:${u.key}`, ref: u.ref, message: `${u.where}: the class ${cls} isn't in the mod's jars (${jars.filter((j) => j.found).map((j) => j.path).join(', ')}). In game SagaLib logs an error and the quest takes the "otherwise" path. A typo, a jar not built since, or another mod's class.` })
       else if (!k.plugin) out.push({ level: 'warning', area: 'Plugins', key: `pluginnotplugin:${u.key}`, ref: u.ref, message: `${u.where}: ${cls} (in ${k.jar}) doesn't implement ${SAGA_PLUGIN_INTERFACE}: SagaLib won't run it (it logs an error and the quest takes the "otherwise" path).` })

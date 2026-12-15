@@ -17,6 +17,8 @@ describe('image kinds', () => {
       achievementIcon: 'graphics/icons/achievements 64x64',
       // #77: Vaults of Knowledge's own tech icons are 320×320 (graphics/icons/tech)
       techIcon: 'graphics/icons/tech 320x320',
+      // #97: a visual's pictures, layers and sheets (SagaLib 1.5), any size
+      visualImage: 'graphics/visuals 0x0',
       // #67 U38: the source images, kept as they are where the game never loads them
       original: 'sagaforge/originals 0x0'
     })

@@ -1,7 +1,7 @@
 {
   "_sagaforge": {
     "generated": "by Saga Forge; edits are overwritten on export",
-    "hash": "772226c5"
+    "hash": "fa24ce48"
   },
   "format": 1,
   "id": "vgc_lost_convoy",
@@ -25,6 +25,15 @@
       "title": "Find the convoy",
       "journal": "A Compact convoy went dark in the Kestrel belt. Find it.",
       "nextStep": "Search the Kestrel belt",
+      "marker": "vgc_convoy_wreck",
+      "kind": "normal",
+      "renamedFrom": []
+    },
+    {
+      "id": "board",
+      "title": "Board the convoy",
+      "journal": "The pirates are dealt with. Board the convoy's lead freighter and recover its black box.",
+      "nextStep": "Board the convoy wreck",
       "marker": "vgc_convoy_wreck",
       "kind": "normal",
       "renamedFrom": []
@@ -93,7 +102,7 @@
       "entity": "vgc_convoy_wreck",
       "flag": "$sagaforge_vgc_lost_convoy_arrive",
       "steps": [
-        "search"
+        "board"
       ],
       "important": true
     },

@@ -61,7 +61,11 @@ describe('Vanguard Compact example (acceptance)', () => {
     e.select('vgc_lost_convoy_leave_accepted')
     // the fleet is beaten (SagaLib fires the outcome trigger)
     e.fireBest('vgc_lost_convoy_ambush_defeated')
-    // the player reaches the wreck
+    // #101: the journal moves on to boarding once the ambush is decided (before, the wreck could be
+    // boarded while the pirates still waited)
+    expect(questState(e, q.id).step).toBe('board')
+    // the player reaches the wreck (a new dialog)
+    e.view = emptyView()
     e.set('$id', 'vgc_convoy_wreck')
     e.fireBest('OpenInteractionDialog')
     expect(e.view.paragraphs.some((p) => p.text.includes('Gained 1'))).toBe(true)

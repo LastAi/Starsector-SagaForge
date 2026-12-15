@@ -3,12 +3,18 @@ import { addNameTokens, nameVersioned } from '../modelversions'
 import type { Problem } from '../api'
 import type { QuestPlan } from '../model'
 import { compileQuest } from '../export/questrules'
+import { visualsWithShared } from '../visuals'
+import { presentationProblems } from './presentation'
+import { cardProblems } from './cards'
+import { expandGroups } from '../nodegroups'
 import { beforeStart, crossEntries, reachable, startQuestStageProblem } from '../quest'
 import { TOKEN_RE } from '../rules/parse'
 import type { CheckContext } from '.'
 import { prefixProblem, ID_PATTERN } from '.'
 import { lockedEntityIds, populateLinkProblems, unguardedWreckProblems } from '../patterns'
 import { isTodoActive } from '../todo'
+import { usesSagaLib } from '../export'
+import { translatable } from '../translate'
 import { arriveTakesOver, criteriaFor, criterion, targetKeys, targetPartOf, targetsPickedAtOffer, targetVarOf, targetVars } from '../targets'
 
 export function questProblems(ctx: CheckContext, q: QuestPlan): Problem[] {
@@ -18,21 +24,29 @@ export function questProblems(ctx: CheckContext, q: QuestPlan): Problem[] {
   // #64: with the name tokens the export adds ($<person>_name, _firstName, _lastName)
   const named = addNameTokens(m, nameVersioned(m))
   const phrases = [...named.phrases, ...named.people.flatMap((p) => p.phrases)]
-  const c = compileQuest(q, { sagalib: true, phrases, lockedEntities: lockedEntityIds(m.quests), pools: m.pools ?? [], groups: m.nodeGroups, prefix: m.project.prefix })
+  const c = compileQuest(q, { sagalib: true, phrases, lockedEntities: lockedEntityIds(m.quests), pools: m.pools ?? [], groups: m.nodeGroups, prefix: m.project.prefix, visuals: visualsWithShared(m.visuals, ctx.index?.sagaVisuals), menus: m.menus ?? [] })
   out.push(...c.problems)
   if (!ID_PATTERN.test(q.id)) out.push({ level: 'error', area: 'Quest', message: `Quest id "${q.id}" may only use lowercase letters, digits and _.`, ref: ref() })
   out.push(...interjectionProblems(q))
+  // #98: layouts, clearing and the option tools across nodes
+  out.push(...presentationProblems(expandGroups(q, m.nodeGroups, m.project.prefix), m))
+  // #99: card sets (a stage under a banner, card text in the game's fonts)
+  out.push(...cardProblems(expandGroups(q, m.nodeGroups, m.project.prefix), m, ctx.fonts))
   const pp = prefixProblem(m.project.prefix, q.id, 'Quest', ref())
   if (pp) out.push(pp)
   if (!q.nodes.some((n) => n.type === 'start')) out.push({ level: 'error', area: 'Quest', message: 'The quest has no Start node.', ref: ref() })
 
   // #48 (in game, 2026-11-15): an options entry is "order:id:text" and the game splits it at every
   // ":", so a colon in the label cuts it there ("SFR test B: pick me" showed "SFR test B")
+  // #101: a translatable mod's labels go into text.json without their outer quotes (export/texttokens.ts),
+  // so a label wholly in quotes shows without both: nothing is dropped at its end
+  const sagaText = translatable(m, usesSagaLib(m, ctx.loaded?.modInfo ?? { dependencies: [] } as unknown as Parameters<typeof usesSagaLib>[1]))
+  const wholeQuoted = (t: string) => t.length > 1 && t.startsWith('"') && t.endsWith('"')
   const colon = (where: string, text: string | undefined, sub: string | undefined, key: string) => {
     if (text?.includes(':')) out.push({ level: 'warning', area: 'Quest', ref: ref(sub), key: `optcolon:${q.id}:${key}`, message: `${where} "${text}": the game cuts an option's label at a ":" (it shows "${text.slice(0, text.indexOf(':')).trim()}"). Use a dash or rephrase.` })
     // #77 (in game, 2026-11-20): the game drops a '"' at the very end of a label
     // (`Grant VoK's "Agriculture Industrialization"` showed without its last quote)
-    else if (text?.trim().endsWith('"')) out.push({ level: 'warning', area: 'Quest', ref: ref(sub), key: `optquote:${q.id}:${key}`, message: `${where} ${text.trim()}: the game drops a quote mark at the very end of an option's label (it shows ${text.trim().slice(0, -1)}). Put something after it, e.g. a closing word or bracket, or rephrase.` })
+    else if (text?.trim().endsWith('"') && !(sagaText && wholeQuoted(text.trim()))) out.push({ level: 'warning', area: 'Quest', ref: ref(sub), key: `optquote:${q.id}:${key}`, message: `${where} ${text.trim()}: the game drops a quote mark at the very end of an option's label (it shows ${text.trim().slice(0, -1)}). Put something after it, e.g. a closing word or bracket, or rephrase.` })
   }
   const st = q.start as { kind: string; optionText?: string }
   // a bar scene's option goes through AddBarEvent's parameter, not an options column: colons are fine
@@ -148,6 +162,8 @@ function known(t: string, ctx: CheckContext, q: QuestPlan, phrases: { token: str
   if (phrases.some((p) => p.token === t) || inline.includes(t)) return true
   if (q.variables.some((v) => `$global.${q.id}_${v.name}` === t)) return true
   if (/^\$(global|player|faction|market|entity|person|sector)\./.test(t)) return true // memory reads: the flags registry checks those
+  // #100 (SagaLib 1.5): set when a menu closes, for the step that follows (an Open menu node's outputs)
+  if ((t === '$sagaforge_menu_taken' || t === '$sagaforge_menu') && q.nodes.some((x) => x.type === 'menu')) return true
   return false
 }
 

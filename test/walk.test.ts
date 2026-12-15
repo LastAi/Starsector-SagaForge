@@ -104,6 +104,18 @@ describe('a quote mark at the end of an option label (#77, in game)', () => {
     q.start = { kind: 'option', trigger: 'PopulateOptions', conditions: [], optionText: 'Ask about "the vault"' }
     expect(probs().some((x) => x.key === 'optquote:vgh_q:start')).toBe(true)
   })
+  it('is not raised for a label wholly in quotes in a translatable mod (the export strips both, #101)', () => {
+    const m = emptyModel('vgh_')
+    const q = newQuest('vgh_q', 'Q')
+    const offer = q.nodes.find((n) => n.id === 'offer') as { options: { id: string; text: string }[] }
+    offer.options[0].text = '"What\'s the catch?"'
+    m.quests = [q]
+    const probs = () => questProblems({ ...ctx(m), defs: defsFor('0.98a') } as unknown as CheckContext, q)
+    expect(probs().some((x) => x.key?.startsWith('optquote:'))).toBe(false)
+    // not translatable: the label goes into rules.csv as written, and the game drops the last quote
+    m.project.options = { ...m.project.options, translatable: false }
+    expect(probs().some((x) => x.key?.startsWith('optquote:'))).toBe(true)
+  })
 })
 
 describe('new faction defaults (W2)', () => {

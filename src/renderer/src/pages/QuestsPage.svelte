@@ -33,6 +33,7 @@
   import { autoLayout } from '../graph/layout'
   import NodeInspector from '../quests/NodeInspector.svelte'
   import QuestSettings from '../quests/QuestSettings.svelte'
+  import MenuPreview from '../menus/MenuPreview.svelte'
   import DialogPreview from '../dialog/DialogPreview.svelte'
   import TestContextPanel from '../dialog/TestContextPanel.svelte'
   import Modal from '../ui/Modal.svelte'
@@ -78,7 +79,7 @@
   $effect(() => { void app.selected.questNode; void app.selected.quests; if (rightEl) rightEl.scrollTop = 0 })
   const phrases = $derived([...(m?.phrases ?? []), ...(m?.people.flatMap((p) => p.phrases) ?? [])])
   // #60: the Rules view shows the rules as exported (mod conditions folded in)
-  const compiled = $derived(quest ? compileQuest(playModel()?.quests.find((x) => x.id === quest.id) ?? quest, { sagalib: true, phrases, itemKind: itemKindLookup(m?.items ?? [], app.index?.items ?? []), lockedEntities: lockedEntityIds(m?.quests ?? []), groups: m?.nodeGroups, prefix: m?.project.prefix }) : null)
+  const compiled = $derived(quest ? compileQuest(playModel()?.quests.find((x) => x.id === quest.id) ?? quest, { sagalib: true, phrases, itemKind: itemKindLookup(m?.items ?? [], app.index?.items ?? []), lockedEntities: lockedEntityIds(m?.quests ?? []), groups: m?.nodeGroups, prefix: m?.project.prefix, visuals: m?.visuals, menus: m?.menus }) : null)
   const SEVERITY = ['error', 'todo', 'warning', 'save', 'style', 'info']
   const qProblems = $derived(problems.live.filter((p) => p.ref?.page === 'quests' && p.ref.id === qid).map((p, i) => ({ p, i }))
     .sort((a, b) => SEVERITY.indexOf(a.p.level) - SEVERITY.indexOf(b.p.level) || a.i - b.i).map((x) => x.p))
@@ -94,7 +95,7 @@
     // #64: other Saga Forge mods' places and what a sector snapshot saw
     ...(app.index?.places ?? []).map((x) => ({ id: x.id, name: x.name, definedBy: x.definedBy }))
   ])
-  const nodeLabel = (n: QNode) => n.type === 'group' ? (n.title || m?.nodeGroups?.find((d) => d.id === n.group)?.label || n.group) : (n.type === 'dialog' || n.type === 'branch' || n.type === 'action' || n.type === 'raid' || n.type === 'plugin' || n.type === 'fight' ? n.title ?? '' : n.type === 'stage' ? quest?.stages.find((s) => s.id === n.stage)?.id ?? '' : '')
+  const nodeLabel = (n: QNode) => n.type === 'group' ? (n.title || m?.nodeGroups?.find((d) => d.id === n.group)?.label || n.group) : (n.type === 'dialog' || n.type === 'branch' || n.type === 'action' || n.type === 'raid' || n.type === 'plugin' || n.type === 'fight' || n.type === 'menu' ? n.title ?? '' : n.type === 'stage' ? quest?.stages.find((s) => s.id === n.stage)?.id ?? '' : '')
 
   // ---- chart nodes/edges, rebuilt from the plan
   let nodes = $state.raw<Node[]>([])
@@ -108,7 +109,7 @@
     const sel = selNode
     const qnodes: Node[] = q.nodes.map((n) => ({
       id: n.id, type: 'q', position: { x: n.x, y: n.y }, selected: n.id === sel, deletable: n.type !== 'start',
-      data: { node: n, quest: q, problems: nodeProblems(n.id), path: !!reach?.has(n.id), faded: !!reach && !reach.has(n.id) && n.type !== 'note', current: play.active && path[path.length - 1] === n.id, label: nodeLabel, personName, groups: m?.nodeGroups ?? [] }
+      data: { node: n, quest: q, problems: nodeProblems(n.id), path: !!reach?.has(n.id), faded: !!reach && !reach.has(n.id) && n.type !== 'note', current: play.active && path[path.length - 1] === n.id, label: nodeLabel, personName, groups: m?.nodeGroups ?? [], menus: m?.menus ?? [] }
     }) as Node)
     // stage frames behind the nodes (PLAN.md §5)
     const COLORS = ['#a0558f', '#4fb3ff', '#6fd07a', '#f0b44c', '#c9a0ff', '#ff6b6b']
@@ -158,7 +159,7 @@
   // key: the type, or "wait:bounty" for a Wait node made for a MagicLib bounty (SagaLib 1.3)
   const NODE_MENU: { type: NodeType; label: string; key?: string }[] = [
     { type: 'dialog', label: 'Dialog' }, { type: 'branch', label: 'Branch' }, { type: 'action', label: 'Action' }, { type: 'stage', label: 'Stage' },
-    { type: 'encounter', label: 'Encounter' }, { type: 'wait', label: 'Wait / Arrive' }, { type: 'wait', key: 'wait:bounty', label: 'Wait for a MagicLib bounty' }, { type: 'raid', label: 'Raid (ground raid)' }, { type: 'fight', label: 'Fight (defenders, on the spot)' }, { type: 'plugin', label: "Plugin (the mod's own Java)" }, { type: 'end', label: 'End' }, { type: 'link', label: 'Link (into existing dialog)' }, { type: 'note', label: 'Note' }
+    { type: 'encounter', label: 'Encounter' }, { type: 'wait', label: 'Wait / Arrive' }, { type: 'wait', key: 'wait:bounty', label: 'Wait for a MagicLib bounty' }, { type: 'raid', label: 'Raid (ground raid)' }, { type: 'fight', label: 'Fight (defenders, on the spot)' }, { type: 'menu', label: 'Open menu (exchange or document)' }, { type: 'plugin', label: "Plugin (the mod's own Java)" }, { type: 'end', label: 'End' }, { type: 'link', label: 'Link (into existing dialog)' }, { type: 'note', label: 'Note' }
   ]
   const TYPES = NODE_MENU.map((t) => ({ ...t, key: t.key ?? t.type }))
   // #67 U43: node groups (built-in, the library's and the mod's copies), placed as one node
@@ -385,8 +386,9 @@
       return
     }
     if (arg.startsWith('play')) {
-      const picks = arg.split('=')[1]?.split(',').filter(Boolean).map(Number) ?? []
-      play.start(quest).then(() => { for (const n of picks) { const o = play.view.options[n - 1]; if (o) play.choose(o.id) } })
+      // a number picks an option; #99: c<n> clicks the n-th card of the set shown
+      const picks = arg.split('=')[1]?.split(',').filter(Boolean) ?? []
+      play.start(quest).then(() => { for (const k of picks) { if (k === 'x') { play.closeMenu(); continue } if (k.startsWith('m')) { const o = play.menu?.def.offers[Number(k.slice(1)) - 1]; if (o) play.takeMenu(o.id); continue } if (k.startsWith('c')) { const id = play.cardOption(Number(k.slice(1))); if (id) play.chooseCard(id); continue } const o = play.view.options[Number(k) - 1]; if (o) play.choose(o.id) } })
     }
   })
   // screenshot mode: the 4th part opens a dialog or panel ("stages", "stagerename", "nodemenu", "changeid")
@@ -415,6 +417,13 @@
       if (el && flow) { const p = flow.toFlow(el.left + el.width / 2, el.top + 60); menu = { x: el.left + el.width / 2, y: el.top + 60, fx: p.x, fy: p.y } }
     }, 1500)
   })
+  // #100: the Play menu as large as the dock allows (SagaLib's size, never larger), whole, without scrolling
+  let overW = $state(0), overH = $state(0)
+  function menuFit(md: { width?: number; height?: number }): number {
+    const w = md.width || 1000, h = md.height || 650
+    if (!overW || !overH) return Math.min(w, 760)
+    return Math.max(240, Math.min(w, overW - 24, ((overH - 36) * w) / h))
+  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -607,7 +616,13 @@
               {/each}
               <span class="spacer"></span><span class="muted small">day {play.day} · {play.credits.toLocaleString('en-US')} credits · {play.storyPoints} SP</span>
             </div>
-            <DialogPreview view={play.view} person={personLook} icon={itemIcon} illustration={illustrationPath} onSelect={(id) => play.choose(id)} />
+            <div class="playwrap">
+              <DialogPreview view={play.view} person={personLook} icon={itemIcon} illustration={illustrationPath} onSelect={(id) => play.choose(id)} onCard={(id) => play.chooseCard(id)} onSlide={(k, v) => play.slide(k, v)} memory={{ get: (k) => play.engineRef?.ctx.memory.get(k) }} />
+              {#if play.menu}
+                <!-- #100 (SagaLib 1.5): SF_Menu's panel over the dialog; Close fires what follows the Open menu node -->
+                <div class="menuover" bind:clientWidth={overW} bind:clientHeight={overH}><MenuPreview menu={play.menu.def} width={menuFit(play.menu.def)} wallet={play.menuWallet()} tick={play.menuTick} fill={(s) => play.engineRef?.subst(s) ?? s} onTake={(o) => play.takeMenu(o.id)} onClose={() => play.closeMenu()} doc={play.menuDoc} /><div class="muted small">(Play) taken this visit: {play.menu.taken} · Escape or Close ends the visit</div></div>
+              {/if}
+            </div>
           {:else if preview.views.length > 1}
             <div class="variants">{#each preview.views as v, i (i)}<div class="variant"><div class="muted small">{v.label}</div><DialogPreview view={v.view} person={personLook} icon={itemIcon} illustration={illustrationPath} /></div>{/each}</div>
           {:else if preview.views.length}
@@ -827,4 +842,7 @@
   :global(.svelte-flow__node-frame) { padding: 0; border: none; background: transparent; pointer-events: none !important; }
   :global(.svelte-flow__handle) { width: 10px; height: 10px; background: var(--accent); border: 2px solid var(--panel); }
   .setv { width: 64px; padding: 0 4px; }
+  /* #100: fills the dock, so the menu over it can use all of it */
+  .playwrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .menuover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 8px 0; background: rgba(0, 0, 0, 0.6); z-index: 5; gap: 4px; overflow: auto; }
 </style>

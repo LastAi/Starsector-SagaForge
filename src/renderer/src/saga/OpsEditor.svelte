@@ -19,8 +19,11 @@
     /** Change the list in the model (called inside project.change). */
     edit: (fn: (ops: ActionOp[]) => void) => void
     label: string
+    /** #100: the steps offered (default: every world-event step). */
+    allowed?: ActionOp['op'][]
   }
-  let { ops, edit, label }: Props = $props()
+  let { ops, edit, label, allowed }: Props = $props()
+  const offered = $derived(allowed ?? EVENT_OPS)
 
   const m = $derived(project.m!)
   // #60: index factions keep their source (the mod's own have none: always shown)
@@ -52,7 +55,7 @@
 </script>
 
 <div class="sect2">{label}
-  <select value="" onchange={(e) => { const v = e.currentTarget.value as ActionOp['op']; e.currentTarget.value = ''; if (v) edit((o) => { o.push(fresh(v)) }) }}><option value="">+ add…</option>{#each EVENT_OPS as o (o)}<option value={o}>{OPS[o]}</option>{/each}</select>
+  <select value="" onchange={(e) => { const v = e.currentTarget.value as ActionOp['op']; e.currentTarget.value = ''; if (v) edit((o) => { o.push(fresh(v)) }) }}><option value="">+ add…</option>{#each offered as o (o)}<option value={o}>{OPS[o]}</option>{/each}</select>
 </div>
 {#each ops as op, i (i)}
   <div class="row op">

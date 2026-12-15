@@ -158,7 +158,7 @@ const factionKeys = [
 ]
 
 const patch = {
-  gameVersion: '0.98.5a-RC5',
+  gameVersion: '0.98.5a-RC10',
   extends: defs.gameVersion,
   _about: 'Changes from 0.98a to 0.98.5a, merged onto 0.98a.json. Built by scripts/build-defs-0985a.cjs from the 0.98.5a API sources and game data; see docs/GAME-0.98.5a-ASSESSMENT.md (R3).',
   ruleCommands, triggers, tokens, ranks, posts, codePeople, factionKeys,

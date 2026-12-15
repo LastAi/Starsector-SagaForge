@@ -3,13 +3,13 @@
 The Saga tab looks at the mod as a whole: how its quests hang together, which flags they share,
 saved test situations, the things that belong to no single quest (mod-wide phrases, random
 pools, objects scattered over the sector, world events and progress bars), the other mods
-your mod works with, and the settings page players see in LunaLib's menu.
+your mod works with, its Java plugins, and the settings page players see in LunaLib's menu.
 
 ## How it works
 
-The Saga tab has eleven sub-tabs in the bar under the header: **Board**, **Timeline**, **Flags
+The Saga tab has twelve sub-tabs in the bar under the header: **Board**, **Timeline**, **Flags
 registry**, **Test profiles**, **Mod-wide phrases**, **Pools**, **Scatter**, **Events**,
-**Progress**, **Mods** and **Settings**, and more for other mods once your mod lists them in
+**Progress**, **Mods**, **Plugins** and **Settings**, and more for other mods once your mod lists them in
 [Mods](#mods): **Achievements** (MagicLib), **Quest skip** (Nexerelin) and **Research** (AoTD Vaults
 of Knowledge). The number after a name
 is how many the mod has (Flags registry also shows an orange count when some flags look wrong).
@@ -515,7 +515,7 @@ of Knowledge in [Mods](#mods) (optional is enough). The list on the left has you
 | **Place** and **Tree** | the column and row in that tier of your tree; click a free cell of the grid to move it there |
 | **Icon** | an image of your mod (**Choose image…**), or the id of an icon there already, such as VoK's `basic` or `farming1`. VoK needs one |
 | **Needs first** | techs researched before it: VoK's own, another mod's or your own |
-| **Costs** | paid when research starts: research databanks (VoK's `research_databank`) or other items |
+| **Costs** | paid when research starts: research databanks (VoK's `research_databank`) or other items. VoK's own items count as known even when AoTD isn't installed: a tech is only read when VoK is on, and VoK brings them |
 | **Unlocks** | industries, ships, weapons, hullmods, abilities, or a **modifier** (only a line of text; its effect would need Java) |
 | **From the start** | already researched in a new game |
 | **By a quest** | it can only be researched after a quest's **Unlock research**; the text is what VoK shows until then |
@@ -536,6 +536,46 @@ in the mod's `data/config/settings.json`; only VoK reads them. Unlocking is a fl
 works without SagaLib. Granting and "has researched" go through SagaLib 1.4; without VoK, granting
 does nothing and "has researched" is false, so your mod still plays. Your factions' attitude to
 research is on their [Research tab](factions.md).
+
+### Plugins
+
+**Plugins** describes each Java plugin class of the mod once: the classes a
+[Plugin node](quests.md#plugin) or the action **Run a plugin** runs, where the mod's own game logic
+lives (a card game's rules, a dice roll, Heliopolis's Persea Fever). The editor can't read what the
+Java does, so you tell it here; the description is kept in `sagaforge/plugins.json`.
+
+- **Name** and **Notes**: what it does.
+- **Args**: what its `run()` reads, each with the values it takes (comma-separated; empty: any), a
+  default and a meaning.
+- **Results**: the ids it may return (a Plugin node's outputs), with their meaning.
+- **Memory it writes**: each key with its type, a sample value and a meaning.
+- **Run by**: the nodes that run it.
+
+The list on the left has the described classes; **Not described** lists the classes the mod runs or
+its jars hold. Describing one takes the args and results its nodes already use; **Fill from the
+nodes** adds later ones. Keys the mod reads that nothing sets ("N keys are read but nothing sets
+them") are offered with their scenario samples, one by one or **+ all**.
+
+Once a plugin is described:
+
+- Plugin nodes offer its args as dropdowns and its results as outputs (see
+  [Quests › Plugin](quests.md#plugin)).
+- The keys it writes count as set where a node runs it, so the flags registry and Problems stop
+  saying "nothing sets it".
+- Its samples are the [Visuals](visuals.md) page's preview values (**Fill samples**), the dialog
+  preview's values where nothing sets a key, and Play's memory at the start.
+
+![Heliopolis's Persea Fever: four args, one result, run by The Long Sleep](../img/saga-plugins.png)
+
+**Shared plugins.** Export also writes the descriptions to `data/sagaforge/plugins.json` (the game
+doesn't read it). A mod that lists yours in [Mods](#mods), required or optional, gets the same help:
+your classes in its Plugin node's picker ("from <mod>"), the args as dropdowns, the results as
+outputs, the keys counted as set, the samples in its previews. Its **Plugins** tab shows them
+read-only under **From other mods**. The plugin still runs from your mod's jar, so players need your
+mod enabled; for an optional mod, give the node **Only with** that mod. Your visuals and image sets
+are shared the same way (see [Visuals › Other mods' visuals](visuals.md#other-mods-visuals)).
+
+![The guide's copy of The Other Captain lists Heliopolis as optional: its plugin under From other mods](../img/saga-plugins-shared.png)
 
 ## How to set up the basics
 

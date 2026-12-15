@@ -15,7 +15,7 @@ never writes code, and never overwrites a file that was changed on disk since it
 ![The Saga Forge window with Heliopolis open on its quest Persea](../img/app-window.png)
 
 - **The header**, left to right: the tabs (Saga, Factions, People, Items, Quests, Locations,
-  Encounters, Fleets, Images, Dialog, Problems; Problems shows a count when something needs
+  Encounters, Fleets, Images, Visuals, Menus, Dialog, Problems; Problems shows a count when something needs
   attention), the **active mod** list (its last entries are **+ New mod…** and **+ New translation of
   an installed mod…**), the **Cross Mod Support** pill with the number of other mods your mod works
   with (their names are in its tooltip; it opens [Saga › Mods](saga.md#mods)), then **Save**,

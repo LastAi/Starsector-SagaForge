@@ -104,6 +104,9 @@ export function describeCondition(line: string, n: CondNames = {}): string {
     if (fd && !op) return c.negate ? `Named fleet ${q(n.fleet?.(fd[1]), fd[1])} has never been beaten` : `Named fleet ${q(n.fleet?.(fd[1]), fd[1])} has been beaten`
     const away = /^sagaforge_away_(.+)$/.exec(g)
     if (away) return not(`${n.person?.(away[1]) ?? away[1]} is away (presence)`)
+    // #100 (SagaLib 1.5): an offer's count over the playthrough
+    const mt = /^sagaforge_menu_(.+)_taken$/.exec(g)
+    if (mt && op) return not(`Menu offer ${mt[1]} taken ${OPS[op] ?? op} ${v} (over the playthrough)`)
     const st = n.setting?.(g)
     if (st) return not(op ? `Setting "${st}" ${OPS[op] ?? op} ${v}` : `Setting "${st}" is on`)
   }
@@ -113,6 +116,8 @@ export function describeCondition(line: string, n: CondNames = {}): string {
   // #67 U54: the game never sets $market.factionId; the place's owner is $faction.id
   if (key === '$market.factionId') return `Never true in game: the game doesn't set $market.factionId (use $faction.id)`
   if (key === '$faction.id' && (op === '==' || op === '!=')) return op === '==' ? not(`Here belongs to ${n.faction?.(v) ?? v} (the market's owner, or who you talk to)`) : not(`Here doesn't belong to ${n.faction?.(v) ?? v}`)
+  // #100: after a menu closes (that step only)
+  if (key === '$sagaforge_menu_taken' && op) return not(`Offers taken in the menu just closed ${OPS[op] ?? op} ${v}`)
   if (key === '$entity.sagaforge_fled') return c.negate ? 'The player has not fled from this fleet' : 'The player fled from this fleet'
   const sc = keyScope(key)
   const name = sc === 'other' ? key : key.replace(/^\$(global|player|faction|market|entity|person)\./, '').replace(/^\$/, '')

@@ -239,7 +239,7 @@ export function importNexFiles(m: ModModel, files: Record<string, { text: string
     try { raw = parseLooseObject(t).value } catch { continue }
     const have = m.factionsRuntime.relations[f.id] ?? {}
     const { config, relations } = importNexConfig(raw, have)
-    ;(m.nexerelin ??= {})[f.id] = config
+    ;((m.nexerelin ??= {}), m.nexerelin)[f.id] = config
     if (Object.keys(relations).length) m.factionsRuntime.relations[f.id] = { ...have, ...relations }
     done.push(f.id)
   }

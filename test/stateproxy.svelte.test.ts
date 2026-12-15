@@ -41,6 +41,44 @@ describe('edits on Svelte state', () => {
     ;(o.list ??= []).push(1)
     expect(snapshot(o).list).toEqual([])
   })
+  // #97 (user, 2026-12-01): "+ Image…" on a visual with no layers added nothing (the same pattern)
+  it("a visual's first layer and its Default scenario are kept", async () => {
+    const { ensureDefault, fillNewKeys, readSet } = await import('../src/shared/visdefaults')
+    const m = state<any>({ visuals: [{ id: 'v1' }] })
+    const v = m.visuals[0]
+    const find = (id: string) => m.visuals.find((x: any) => x.id === id)
+    const before = readSet(v, find)
+    ;((v.layers ??= []), v.layers).push({ id: 'l1', type: 'text', text: '{$global.x}' })
+    fillNewKeys(v, find, before, {})
+    expect(snapshot(m).visuals[0].layers.map((l: any) => l.id)).toEqual(['l1'])
+    expect(snapshot(m).visuals[0].preview.scenarios[0]).toEqual({ name: 'Default', values: { '$global.x': 'x' } })
+    const w = state<any>({ id: 'w' })
+    ensureDefault(w, () => undefined, {})
+    expect(snapshot(w).preview.scenarios.map((s: any) => s.name)).toEqual(['Default'])
+  })
+})
+
+/** The editor's edits run on Svelte state: `(x ??= []).push(…)` must re-read the list, as `((x ??= []), x)`. */
+describe('no lost first element in the editor code', () => {
+  it('the renderer has no `(x ??= [])` or `(x ??= {…})` used without reading x again', () => {
+    const root = path.resolve('src/renderer/src')
+    const files: string[] = []
+    const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(svelte|ts)$/.test(e.name)) files.push(p) } }
+    walk(root)
+    const risky = /\(([A-Za-z_$][\w$.]*(?:\[[\w$.]+\])?) \?\?= (?:\[\]|\{[^(){}]*\})\)(?!, \1\))/g
+    const found: string[] = []
+    for (const f of files) {
+      fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+        for (const mt of line.matchAll(risky)) {
+          const after = line.slice((mt.index ?? 0) + mt[0].length)
+          // the safe forms: ((x ??= []), x) and (x ??= [], x)
+          if (after.startsWith(`, ${mt[1]})`)) continue
+          found.push(`${path.relative(root, f)}:${i + 1}: ${mt[0]}`)
+        }
+      })
+    }
+    expect(found).toEqual([])
+  })
 })
 
 describe('renaming a setting on Svelte state', () => {

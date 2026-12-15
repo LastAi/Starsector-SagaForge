@@ -6,7 +6,7 @@ import { loadConfig, saveConfig, type AppConfig } from './config'
 import { buildIndex, type IndexCache } from './gameindex'
 import { clearSnapshot, importSnapshot, loadStoredSnapshot } from './snapshotstore'
 import { detectInstall, isFile, modsRootFor } from './install'
-import { loadProject, snapshotMod, writeFiles } from './modproject'
+import { indexReads, loadProject, snapshotMod, writeFiles } from './modproject'
 import { modJars } from './jars'
 import { createMod, samePath, workspaceProblem, type WriteRules } from './workspace'
 import { packRelease, releaseDirProblem } from './release'
@@ -16,6 +16,8 @@ import { defsFor } from '../shared/defs'
 import { resolveDataDir } from './datadir'
 import { loadUserDefs } from './userdefs'
 import { findImage, findFont, readImageFile, listImages, imagesInFolder } from './assets'
+import { buildImages, listBuilt, ownerOf, sourceAuthor } from './imagework'
+import type { BuildJob } from '../shared/originals'
 import type { AppSettings, InstallInfo, ModsMode, Startup, VersionState, WorkspaceResult } from '../shared/api'
 import type { WriteRequest } from '../shared/project'
 
@@ -280,7 +282,7 @@ function registerIpc(): void {
       const v = Array.isArray(w.value) ? w.value : [w.value]
       return opts?.folder ? imagesInFolder(v[0]) : v
     }
-    const r = await dialog.showOpenDialog(win!, { title: opts?.title || 'Choose images', filters: opts?.folder ? undefined : [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: opts?.folder ? ['openDirectory'] : ['openFile', 'multiSelections'] })
+    const r = await dialog.showOpenDialog(win!, { title: opts?.title || 'Choose images', filters: opts?.folder ? undefined : [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }], properties: opts?.folder ? ['openDirectory'] : ['openFile', 'multiSelections'] })
     if (r.canceled) return []
     return opts?.folder ? imagesInFolder(r.filePaths[0]) : r.filePaths
   })
@@ -316,7 +318,7 @@ function registerIpc(): void {
     const { src } = await activeSource()
     if (!src?.writable) throw new Error('No active mod. Pick one (or create one) first.')
     const r = await writeFiles(src.writeDir, req, rules())
-    if (r.written.length) await getCache(true)
+    if (r.written.some(indexReads)) await getCache(true)
     return r
   })
 
@@ -413,6 +415,41 @@ function registerIpc(): void {
   ipcMain.handle('showInFolder', async (_e, file: string) => {
     const p = path.resolve(String(file))
     if (p === path.resolve(releasesDir()) || p === path.resolve(nodeGroupsDir())) { fs.mkdirSync(p, { recursive: true }); await shell.openPath(p) } else shell.showItemInFolder(p)
+  })
+
+  // images plan (docs/IMAGES-PLAN.md): whose image a picked file is, the built files, building them
+  ipcMain.handle('imageOwner', async (_e, abs: string) => {
+    const { c } = await activeSource()
+    return ownerOf(String(abs ?? ''), c.sources, c.index.activeSourceId ?? null)
+  })
+  ipcMain.handle('sourceAuthor', async (_e, id: string) => {
+    const { c } = await activeSource()
+    const s = c.sources.find((x) => x.id === String(id))
+    if (!s) return ''
+    if (s.isCore) return 'Fractal Softworks'
+    return sourceAuthor(s.dir)
+  })
+  ipcMain.handle('listBuiltImages', async () => {
+    const { src } = await activeSource()
+    return src ? listBuilt(src.dir) : []
+  })
+  ipcMain.handle('buildImages', async (_e, jobs: BuildJob[]) => {
+    const { src } = await activeSource()
+    if (!src) return []
+    // JPEG and WebP through Chromium's decoder (opaque pictures: its premultiplied bitmap is exact there)
+    return buildImages(src.dir, Array.isArray(jobs) ? jobs : [], (abs) => {
+      const img = nativeImage.createFromPath(abs)
+      if (img.isEmpty()) return null
+      const { width: w, height: h } = img.getSize()
+      const bgra = img.toBitmap()
+      const data = new Uint8Array(w * h * 4)
+      for (let i = 0; i < w * h; i++) {
+        const a = bgra[i * 4 + 3]
+        const un = (v: number) => (a && a < 255 ? Math.min(255, Math.round((v * 255) / a)) : v)
+        data[i * 4] = un(bgra[i * 4 + 2]); data[i * 4 + 1] = un(bgra[i * 4 + 1]); data[i * 4 + 2] = un(bgra[i * 4]); data[i * 4 + 3] = a
+      }
+      return { w, h, data }
+    })
   })
 
   ipcMain.handle('filesExist', async (_e, paths: string[]) => {

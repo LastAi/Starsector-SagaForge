@@ -8,7 +8,7 @@ import type { ModModel } from './serialize'
 import { activeTodos, type TodoEntry } from './todo'
 import { TOKEN_RE } from './rules/parse'
 
-type M = Pick<ModModel, 'people' | 'quests' | 'encounters' | 'systems' | 'phrases' | 'items'> & Partial<Pick<ModModel, 'fleets' | 'pools' | 'bounties'>>
+type M = Pick<ModModel, 'people' | 'quests' | 'encounters' | 'systems' | 'phrases' | 'items'> & Partial<Pick<ModModel, 'fleets' | 'pools' | 'bounties' | 'menus'>>
 /** #67 U41: what the encounter and fleet rules need. */
 type EF = Partial<Pick<ModModel, 'encounters' | 'fleets' | 'pools'>>
 
@@ -84,7 +84,8 @@ export function inactiveProblems(m: M): Problem[] {
   const quests = inactiveQuests(m)
   const encs = inactiveEncounters(m)
   const fleets = inactiveFleets(m)
-  if (!people.size && !quests.size && !encs.size && !fleets.size) return out
+  const menusOff = (m.menus ?? []).some((x) => x.inactive)
+  if (!people.size && !quests.size && !encs.size && !fleets.size && !menusOff) return out
   const eName = (id: string) => m.encounters.find((x) => x.id === id)?.name ?? id
   const fName = (id: string) => m.fleets?.templates.find((x) => x.id === id)?.name || id
   const pName = (id: string) => { const p = m.people.find((x) => x.id === id); return p ? `${p.name.first} ${p.name.last}`.trim() : id }
@@ -114,6 +115,8 @@ export function inactiveProblems(m: M): Problem[] {
       // #67 U41: an Encounter node, a spawn step or a Fight with an inactive encounter or named fleet
       if (n.type === 'encounter' && encs.has(n.encounter)) out.push({ level: 'error', area: 'Inactive', message: `"${q.title}" › "${n.id}" spawns ${eName(n.encounter)}, which is inactive and won't be in the game.`, ref: ref(n.id) })
       if (n.type === 'fight' && n.fleet.size === 'template' && n.fleet.template && fleets.has(n.fleet.template)) out.push({ level: 'error', area: 'Inactive', message: `"${q.title}" › "${n.title || n.id}" fights the named fleet ${fName(n.fleet.template)}, which is inactive and won't be in the game.`, ref: ref(n.id) })
+      // #100: an Open menu node with an inactive menu
+      if (n.type === 'menu' && n.menu && (m.menus ?? []).some((x) => x.id === n.menu && x.inactive)) out.push({ level: 'error', area: 'Inactive', message: `"${q.title}" › "${n.title || n.id}" opens the menu ${n.menu}, which is inactive and won't be in the game.`, ref: ref(n.id) })
       if (n.type === 'action') for (const op of n.ops) {
         if ((op.op === 'spawn' || op.op === 'despawn') && encs.has(op.encounter)) out.push({ level: 'error', area: 'Inactive', message: `"${q.title}" › "${n.title || n.id}" ${op.op === 'spawn' ? 'spawns' : 'removes'} ${eName(op.encounter)}, which is inactive and won't be in the game.`, ref: ref(n.id) })
         if (op.op === 'startQuest' && quests.has(op.quest)) out.push({ level: 'error', area: 'Inactive', message: `"${q.title}" › "${n.title || n.id}" starts "${qTitle(op.quest)}", which is inactive and won't be in the game.`, ref: ref(n.id) })

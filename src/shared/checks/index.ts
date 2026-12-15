@@ -37,6 +37,9 @@ import { presenceProblems } from './presence'
 import { settingProblems } from './settings'
 import { achievementProblems, questSkipProblems } from './crossmod65'
 import { researchProblems } from './research'
+import { visualProblems } from './visuals'
+import { menuProblems } from './menus'
+import { originalProblems } from './originals'
 import { pluginProblems } from './plugins'
 import { oneNameProblems } from './onename'
 import { appVersionProblems } from './appversions'
@@ -62,10 +65,12 @@ export interface CheckContext {
   imageSizes?: Record<string, { w: number; h: number }> | null
   /** #47: the comparison with the other install and which side is targeted (two installs only). */
   version?: { diff: VersionDiff; targetIsNewer: boolean } | null
+  /** #99: the game's fonts for card text (E11); missing = not measured. */
+  fonts?: import('../cards').CardFonts | null
 }
 
 type Checker = (ctx: CheckContext) => Problem[]
-const CHECKERS: Checker[] = [basicProblems, appVersionProblems, modProblems, nexerelinProblems, versionCheckProblems, factionProblems, allQuestProblems, flagsChecker, locationProblems, encounterProblems, saveChecker, styleChecks, itemProblems, missingImageProblems, (ctx) => todoProblems(ctx.model), (ctx) => inactiveProblems(ctx.model), imageSizeProblems, nameProblems, worldProblems, fleetProblems, poolProblems, eventProblems, progressProblems, bountyProblems, presenceProblems, settingProblems, achievementProblems, questSkipProblems, researchProblems, pluginProblems, oneNameProblems,
+const CHECKERS: Checker[] = [basicProblems, appVersionProblems, modProblems, nexerelinProblems, versionCheckProblems, factionProblems, allQuestProblems, flagsChecker, locationProblems, encounterProblems, saveChecker, styleChecks, itemProblems, missingImageProblems, (ctx) => todoProblems(ctx.model), (ctx) => inactiveProblems(ctx.model), imageSizeProblems, nameProblems, worldProblems, fleetProblems, poolProblems, eventProblems, progressProblems, bountyProblems, presenceProblems, settingProblems, achievementProblems, questSkipProblems, researchProblems, pluginProblems, oneNameProblems, visualProblems, menuProblems, originalProblems,
   (ctx) => tokenProblems(ctx.model),
   (ctx) => conditionScopeProblems(ctx.model),
   // #67 U54: keys the game never sets ($market.factionId)
@@ -77,7 +82,7 @@ const CHECKERS: Checker[] = [basicProblems, appVersionProblems, modProblems, nex
 function flagsChecker(ctx: CheckContext): Problem[] {
   const own = handRules(ctx.loaded.files['data/campaign/rules.csv']?.text, ctx.loaded.sourceId)
   const ext = ctx.rules ? ctx.rules.filter((r) => r.sourceId !== ctx.loaded.sourceId) : []
-  return flagProblems(buildRegistry(ctx.model, own, ext, ctx.index.sagaQuests ?? []), ctx.model.project.prefix)
+  return flagProblems(buildRegistry(ctx.model, own, ext, ctx.index.sagaQuests ?? [], ctx.index.sagaPlugins ?? []), ctx.model.project.prefix)
 }
 
 /** Register more checkers (each milestone's module adds its own). */

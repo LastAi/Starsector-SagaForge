@@ -158,11 +158,18 @@ export function usesPlugins(m: PluginModel): boolean {
     /SF_RunPlugin/.test(JSON.stringify([m.events ?? [], m.progress ?? [], (m.encounters ?? []).map((e) => [e.onDefeated, e.onAvoided])]))
 }
 
-/** Class choices for the picker: plugin classes first (with their jar), then the jars' other classes. */
-export function pluginClassChoices(jars: JarInfo[] | undefined): { id: string; name: string }[] {
+/**
+ * Class choices for the picker: the mod's plugin classes first (with their jar), then other mods'
+ * described plugins (shared plugins; the mods in Saga › Mods first), then the jars' other classes.
+ */
+export function pluginClassChoices(jars: JarInfo[] | undefined, shared: SharedPluginDef[] = [], listed: (mod: string) => boolean = () => true): { id: string; name: string }[] {
   const all = (jars ?? []).flatMap((j) => j.classes.map((c) => ({ ...c, jar: j.path })))
+  const own = new Set(all.map((c) => c.name))
+  const others = shared.filter((d) => !own.has(d.className))
   return [
     ...all.filter((c) => c.plugin).map((c) => ({ id: c.name, name: `plugin · ${c.jar}` })),
+    ...others.filter((d) => listed(d.from)).map((d) => ({ id: d.className, name: `${d.name ? `${d.name} · ` : ''}from ${d.fromName}` })),
+    ...others.filter((d) => !listed(d.from)).map((d) => ({ id: d.className, name: `${d.name ? `${d.name} · ` : ''}from ${d.fromName} (not in Saga › Mods)` })),
     ...all.filter((c) => !c.plugin).map((c) => ({ id: c.name, name: `not a SagaPlugin · ${c.jar}` }))
   ]
 }
@@ -181,4 +188,107 @@ export function removePluginResult(q: QuestPlan, nodeId: string, result: string)
   if (n?.type !== 'plugin') return
   n.results = n.results.filter((r) => r !== result)
   if (!n.results.includes(result)) q.edges = q.edges.filter((e) => !(e.from === nodeId && e.handle === result))
+}
+
+// ---------------------------------------------------------------- #97 milestone 5: the Plugins list
+
+/** Where the mod's plugin descriptions are kept (editor only, never exported). */
+export const PLUGINS_PLAN = 'sagaforge/plugins.json'
+
+/** One argument a plugin reads from its run() map. */
+export interface PluginArgDef { key: string; help?: string; /** The values it takes (a dropdown on the node); none = any text. */ choices?: string[]; /** Filled in when a node picks the plugin. */ default?: string }
+/** One result id the plugin may return (an output of a Plugin node). */
+export interface PluginResultDef { id: string; help?: string }
+/** One memory key the plugin writes. */
+export interface PluginKeyDef { key: string; type?: 'number' | 'string' | 'bool'; /** A value the editor uses where nothing sets it (preview values, play). */ sample?: string; help?: string }
+/**
+ * #97: a plugin class described once (Saga › Plugins): what it reads, returns and writes. Plugin
+ * nodes pick from it (args become dropdowns, results the node's outputs); the flags registry counts
+ * its keys as set where a node runs it; the Visuals page offers its samples as preview values.
+ */
+export interface PluginDef {
+  className: string
+  name?: string
+  notes?: string
+  args: PluginArgDef[]
+  results: PluginResultDef[]
+  writes: PluginKeyDef[]
+}
+
+export const pluginDefOf = (defs: PluginDef[] | undefined, className: string): PluginDef | undefined => defs?.find((d) => d.className === className.trim())
+
+/** A sample as a memory value: true/false and numbers as such, else the text. */
+export function sampleValue(k: PluginKeyDef): string | number | boolean {
+  const s = (k.sample ?? '').trim()
+  if (k.type === 'string') return s
+  if (k.type === 'bool' || s === 'true' || s === 'false') return s === 'true'
+  if (k.type === 'number' || (s !== '' && Number.isFinite(Number(s)))) return Number(s) || 0
+  return s
+}
+
+/** Every key the described plugins write, with its sample (the Visuals page's preview values, play). */
+export function pluginSamples(defs: PluginDef[] | undefined): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {}
+  for (const d of defs ?? []) for (const k of d.writes) if (k.key.trim() && k.sample != null && k.sample !== '') out[k.key.trim()] = sampleValue(k)
+  return out
+}
+
+/** A new description of a class: empty lists. */
+export const newPluginDef = (className: string): PluginDef => ({ className, args: [], results: [], writes: [] })
+
+/** A node's args after picking a described plugin: the described keys first (their defaults), then any others it had. */
+export function describedArgs(def: PluginDef, args: PluginArg[]): PluginArg[] {
+  const have = new Map(args.map((a) => [a.key, a.value]))
+  const out = def.args.filter((a) => a.key.trim()).map((a) => ({ key: a.key, value: have.get(a.key) ?? a.default ?? '' }))
+  for (const a of args) if (!def.args.some((d) => d.key === a.key)) out.push({ ...a })
+  return out
+}
+
+// ---------------------------------------------------------------- shared plugins (another mod's plugin)
+
+/**
+ * Shared plugins (2026-12-14): where Export writes the mod's plugin descriptions so other mods'
+ * editors can read them. Neither the game nor SagaLib reads it (no content.csv row).
+ */
+export const SHARED_PLUGINS_FILE = 'data/sagaforge/plugins.json'
+
+/** The exported file: the mod's plugin descriptions (editor-only fields kept: they are the help). */
+export function sharedPluginsJson(defs: PluginDef[], mod: string): Record<string, unknown> {
+  return { format: 1, mod, plugins: defs.filter((d) => d.className.trim()).map((d) => ({ ...d, className: d.className.trim() })) }
+}
+
+/** A plugin another mod describes (its exported plugins.json): read-only here, `from` = that mod's id. */
+export interface SharedPluginDef extends PluginDef { from: string; fromName: string }
+
+/** The descriptions in a mod's exported plugins.json (bad entries skipped). */
+export function readSharedPlugins(v: unknown, from: string, fromName: string): SharedPluginDef[] {
+  const list = (v as { plugins?: unknown })?.plugins
+  if (!Array.isArray(list)) return []
+  const strs = <T>(x: unknown, f: (o: Record<string, unknown>) => T | null): T[] => (Array.isArray(x) ? x.flatMap((o) => (o && typeof o === 'object' ? [f(o as Record<string, unknown>)].filter((y): y is T => y !== null) : [])) : [])
+  const s = (x: unknown) => (typeof x === 'string' ? x : undefined)
+  return list.flatMap((o) => {
+    const d = o as Record<string, unknown>
+    const className = s(d?.className)?.trim()
+    if (!className || !CLASS_NAME_RE.test(className)) return []
+    return [{
+      className, from, fromName, name: s(d.name), notes: s(d.notes),
+      args: strs(d.args, (a) => (s(a.key) ? { key: s(a.key)!, help: s(a.help), choices: Array.isArray(a.choices) ? a.choices.map(String) : undefined, default: s(a.default) } : null)),
+      results: strs(d.results, (r) => (s(r.id) ? { id: s(r.id)!, help: s(r.help) } : null)),
+      writes: strs(d.writes, (k) => (s(k.key) ? { key: s(k.key)!, type: (['number', 'string', 'bool'] as const).find((t) => t === k.type), sample: k.sample == null ? undefined : String(k.sample), help: s(k.help) } : null))
+    }]
+  })
+}
+
+/** Is this a description another mod ships? */
+export const isShared = (d: PluginDef | undefined): d is SharedPluginDef => !!d && typeof (d as SharedPluginDef).from === 'string'
+
+/**
+ * Every plugin description the mod can use: its own first, then the ones other installed mods ship
+ * (a class the mod describes itself keeps its own). Pickers, args, outputs, the flags registry and
+ * preview samples all read this.
+ */
+export function allPluginDefs(own: PluginDef[] | undefined, shared: SharedPluginDef[] | undefined): PluginDef[] {
+  const mine = own ?? []
+  const have = new Set(mine.map((d) => d.className.trim()))
+  return [...mine, ...(shared ?? []).filter((d) => !have.has(d.className))]
 }

@@ -44,6 +44,9 @@ export function modProblems(ctx: CheckContext): Problem[] {
     if (use === 'none') {
       // a framework used only through its data files → optional; another mod's content the story needs → required
       const onlyFiles = sites.every((s) => s.kind === 'file' || s.key.startsWith('override:'))
+      // shared plugins: another mod's plugin class exists in game only when that mod is there: an error until it is listed
+      const plugins = [...new Set(sites.filter((x) => x.kind === 'plugin').map((x) => x.id))]
+      if (plugins.length) { out.push({ level: 'error', area: 'Mods', message: `Runs ${n}'s plugin${plugins.length === 1 ? '' : 's'} ${plugins.join(', ')} (${sample}), but ${n} isn't in the mod's list (Saga › Mods). Add it as required (Export writes the dependency into mod_info.json) or as optional (then guard what runs it with "Only with ${n}").`, ref: { page: 'saga', id: 'mods' }, fixes: modFixes(id, n, false), key: `modunlisted:${id}` }); continue }
       out.push({ level: 'warning', area: 'Mods', message: `Uses ${n} (${sample}), but ${n} isn't in the mod's list (Saga › Mods). Add it as required or optional${onlyFiles ? ' (suggested: optional; only its own files or a patch of its faction use it)' : ''}.`, ref: { page: 'saga', id: 'mods' }, fixes: modFixes(id, n, onlyFiles), key: `modunlisted:${id}` })
     } else if (use === 'incompatible') {
       for (const s of sites) out.push({ level: 'error', area: 'Mods', message: `${s.label} refers to ${n} (${s.where}: ${s.id}), which the mod marks incompatible.`, ref: s.ref, key: `modincompat:${id}:${s.key}:${s.id}` })

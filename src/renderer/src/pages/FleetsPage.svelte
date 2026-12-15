@@ -105,7 +105,7 @@
     if (!id) return
     project.change((mm) => {
       if (id === NEX_PLAYER) {
-        const c = (mm.nexerelinPlayer ??= {})
+        const c = ((mm.nexerelinPlayer ??= {}), mm.nexerelinPlayer)
         fn(c)
         if (!Object.keys(c).length) delete mm.nexerelinPlayer
       } else { const c = mm.nexerelin?.[id]; if (c) fn(c) }

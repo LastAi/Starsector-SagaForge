@@ -8,7 +8,9 @@
   import { onMount } from 'svelte'
   import { app, cleanError } from '../state/app.svelte'
   import { project } from '../state/project.svelte'
-  import { mergeTranslation, parseTranslationCsv, translationEntries, translationOf, translationCsv, linesToSave, confirmLine, lineProblems, crossProblems, type MergedLine, type LineState } from '../../../shared/translate'
+  import { problems } from '../state/problems.svelte'
+  import type { RuntimeText } from '../../../shared/translate'
+  import { mergeTranslation, parseTranslationCsv, translationEntries, translationOf, translationCsv, linesToSave, confirmLine, lineProblems, crossProblems, cardTitleProblems, type MergedLine, type LineState } from '../../../shared/translate'
 
   const CONTENT = 'data/config/sagaforge/content.csv'
   const tr = $derived(project.loaded ? translationOf(project.loaded.files[CONTENT]?.text, project.loaded.modInfo.id) : null)
@@ -29,6 +31,7 @@
     try {
       const files = await window.api.modTexts(tr.target)
       if (!files) { error = `${tr.target} isn't installed: install the mod you translate (the translation is kept as it is).`; lines = mergeTranslation([], parseTranslationCsv(project.loaded?.files[tr.path]?.text ?? '')); return }
+      texts = files
       lines = mergeTranslation(translationEntries(files), parseTranslationCsv(project.loaded?.files[tr.path]?.text ?? ''))
       dirty = false
     } catch (e) { error = cleanError(e) } finally { loaded = true }
@@ -37,6 +40,9 @@
 
   const counts = $derived(lines.reduce((c, l) => { c[l.state]++; return c }, { todo: 0, stale: 0, done: 0, gone: 0 } as Record<LineState, number>))
   const cross = $derived(crossProblems(lines))
+  // #100 (E11): translated card titles measured at their card's width in the game's title font
+  let texts = $state.raw<RuntimeText[]>([])
+  const fits = $derived(cardTitleProblems(texts, lines, problems.fonts))
   const total = $derived(lines.filter((l) => l.state !== 'gone').length)
   const visible = $derived(lines.map((l, i) => ({ l, i })).filter(({ l }) => show[l.state] && (!filter || `${l.context} ${l.original} ${l.translation}`.toLowerCase().includes(filter.toLowerCase()))))
 
@@ -86,7 +92,7 @@
     {#if tr && loaded}
       <p class="muted small pad">{counts.done} of {total} texts translated{counts.stale ? `, ${counts.stale} to check (their original changed)` : ''}. Empty lines show the original in game. The file is <span class="mono">{tr.path}</span>; you can also edit it in a spreadsheet (column <i>translation</i>). The game's fonts have no Chinese, Japanese, Korean or Cyrillic letters: those need a font mod as well.</p>
       {#each visible as { l, i } (l.key)}
-        {@const probs = [...lineProblems(l), ...(cross.get(l.key) ?? [])]}
+        {@const probs = [...lineProblems(l), ...(cross.get(l.key) ?? []), ...(fits.get(l.key) ?? [])]}
         <div class="line {l.state}">
           <div class="ctx"><span class="state">{STATE_LABEL[l.state]}</span> {l.context}</div>
           <div class="orig">{l.original}{#if l.wasOriginal && l.wasOriginal !== l.original}<div class="was"><span class="muted">Was:</span> {l.wasOriginal}</div>{/if}</div>

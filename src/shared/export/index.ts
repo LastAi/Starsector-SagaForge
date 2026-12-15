@@ -20,7 +20,8 @@ import { lockedEntityIds } from '../patterns'
 import { updateLooseText, serialize } from '../jsonedit'
 import { parseLooseObject } from '../loosejson'
 import { parseConditions } from '../rules/parse'
-import { runtimeFiles, CONTENT_CSV } from './runtime'
+import { runtimeFiles, sharedPluginsFile, CONTENT_CSV, isGenerated } from './runtime'
+import { SHARED_PLUGINS_FILE } from '../plugins'
 import { versionFileName, versionFileText, VERSION_FILES_CSV } from '../releasepack'
 import { tokenizeRules, type RuleStrings } from './texttokens'
 import { eventRules } from './events'
@@ -40,6 +41,11 @@ import { QUEST_SKIP_FILE, questSkipJson } from '../questskip'
 import { VOK_FACTIONS_CSV, VOK_FACTION_HEADER, VOK_ICON_CATEGORY, VOK_TECHS_CSV, VOK_TECH_HEADER, factionRow, researchFactions, techIcons, techRow, withoutHandRows } from '../research'
 import { addNameTokens, nameVersioned, findVersionable, hasVersions, lowerPlacesModel, resolveModel, usesSettingVersions, versionedRuleRows, type VKind } from '../modelversions'
 import { expandModelGroups } from '../nodegroups'
+import { hasVisuals, referencedImageCredits, usesAddOp, usesVisualCommands, visualsWithShared } from '../visuals'
+import { activeMenus } from '../menus'
+import { CREDITS_FILE, isOurCredits } from '../originals'
+import { allCreditsText, cropResolver } from '../optimize'
+import { sizedOriginals } from '../cropuses'
 
 /** #64: the mod per combination of its optional mods, for items with versions (export and Check mod). */
 export interface VersionContext {
@@ -121,6 +127,10 @@ function headerOf(text: string): string[] | null {
 export function usesSagaLib(m: ModModel, info: ProjectState['modInfo']): boolean {
   return m.quests.some((q) => q.kind === 'quest') || m.people.length > 0 || m.systems.length > 0 || m.encounters.length > 0 || !!m.events?.length || !!m.progress?.length ||
     Object.keys(m.factionsRuntime.relations).length > 0 || Object.keys(m.factionsRuntime.scripted).length > 0 ||
+    // #97: visuals are SagaLib 1.5's
+    hasVisuals(m) ||
+    // #100: menus are SagaLib 1.5's
+    activeMenus(m).length > 0 ||
     info.dependencies.some((d) => d.id === SAGALIB_ID)
 }
 
@@ -154,7 +164,7 @@ export function planExport(model: ModModel, loaded: ProjectState, index: GameInd
   let needsLib = sagalib
   // RC-F2: objects guarded by a "Protect this wreck" lock keep their Arrive as a takeover
   const lockedEntities = lockedEntityIds(m.quests)
-  const copts = { sagalib, phrases, sourceId: loaded.sourceId, itemKind: itemKindLookup(m.items, index.items ?? []), lockedEntities, pools: m.pools ?? [] }
+  const copts = { sagalib, phrases, sourceId: loaded.sourceId, itemKind: itemKindLookup(m.items, index.items ?? []), lockedEntities, pools: m.pools ?? [], visuals: visualsWithShared(m.visuals, index?.sagaVisuals), menus: m.menus ?? [], imageRef: cropResolver(sizedOriginals(m), m.optimized, loaded.originalFiles ?? {}) }
   for (const q of m.quests) {
     compiled[q.id] = compileQuest(q, copts)
     if (compiled[q.id].usesSagaLib) needsLib = true
@@ -513,10 +523,19 @@ export function planExport(model: ModModel, loaded: ProjectState, index: GameInd
         files.push({ path: f.path, state: old == null ? 'new' : 'changed', summary: f.summary, blocks: [], handRows: 0 })
       }
     }
+    // shared plugins: the plugin descriptions, for mods that use this mod's plugins (removed when none are left)
+    {
+      const f = sharedPluginsFile(m, loaded.modInfo.id)
+      const old = existing(SHARED_PLUGINS_FILE)
+      if (f && old === f.text) files.push({ path: f.path, state: 'same', summary: 'unchanged', blocks: [], handRows: 0 })
+      else if (f) { writes.push({ path: f.path, text: f.text, expectedHash: hashOf(f.path) }); files.push({ path: f.path, state: old == null ? 'new' : 'changed', summary: f.summary, blocks: [], handRows: 0 }) }
+      else if (old != null && isGenerated(old)) { writes.push({ path: SHARED_PLUGINS_FILE, text: '', expectedHash: hashOf(SHARED_PLUGINS_FILE), remove: true }); files.push({ path: SHARED_PLUGINS_FILE, state: 'removed', summary: 'no plugin descriptions any more', blocks: [], handRows: 0 }) }
+    }
     // runtime files of objects that were deleted
     for (const p of Object.keys(loaded.files)) {
       if (!p.startsWith('data/sagaforge/') || writes.some((w) => w.path === p) || files.some((f) => f.path === p)) continue
-      if (/^data\/sagaforge\/(quests|people|systems|encounters|events|progress|dev)\//.test(p) || p === 'data/sagaforge/factions.json' || p === 'data/sagaforge/text.json' || p === MODS_JSON) {
+      // #97: a visuals file is removed only when Saga Forge wrote it (hand-written visuals files stay)
+      if (/^data\/sagaforge\/(quests|people|systems|encounters|events|progress|dev)\//.test(p) || (/^data\/sagaforge\/(visuals|menus)\//.test(p) && isGenerated(existing(p))) || p === 'data/sagaforge/factions.json' || p === 'data/sagaforge/text.json' || p === MODS_JSON) {
         writes.push({ path: p, text: '', expectedHash: hashOf(p), remove: true })
         files.push({ path: p, state: 'removed', summary: 'no longer exported', blocks: [], handRows: 0 })
       }
@@ -554,6 +573,24 @@ export function planExport(model: ModModel, loaded: ProjectState, index: GameInd
     }
   }
 
+  // ---- images plan: the credits record (every file built from an original, every game image used in place)
+  if (!opts.dialogOnly) {
+    const old = existing(CREDITS_FILE)
+    const author = (() => { try { return String(parseLooseObject(existing('mod_info.json') ?? '{}').value.author ?? '') } catch { return '' } })()
+    const text = allCreditsText(sizedOriginals(m), m.optimized, loaded.modInfo.name, author,
+      referencedImageCredits(m, { visuals: (index?.sagaVisuals ?? []).filter((x) => x.from !== loaded.sourceId), sets: (index?.sagaImageSets ?? []).filter((x) => x.from !== loaded.sourceId) }, (id) => index?.sources?.find((s) => s.id === id)?.author))
+    if (!isOurCredits(old)) {
+      if (text) problems.push({ level: 'warning', area: 'Images', message: `${CREDITS_FILE} was written by hand, so Export leaves it alone: the image credits it would write are not in it. Rename it to let Saga Forge write its own.`, file: CREDITS_FILE, ref: { page: 'images' } })
+    } else if (text && text !== old) {
+      writes.push({ path: CREDITS_FILE, text, expectedHash: hashOf(CREDITS_FILE) })
+      files.push({ path: CREDITS_FILE, state: old == null ? 'new' : 'changed', summary: 'the image credits: each image built from an original or used in place, its source and author', blocks: [], handRows: 0 })
+    } else if (text) files.push({ path: CREDITS_FILE, state: 'same', summary: 'unchanged', blocks: [], handRows: 0 })
+    else if (old != null) {
+      writes.push({ path: CREDITS_FILE, text: '', expectedHash: hashOf(CREDITS_FILE), remove: true })
+      files.push({ path: CREDITS_FILE, state: 'removed', summary: 'no images from originals any more', blocks: [], handRows: 0 })
+    }
+  }
+
   // ---- mod_info.json: the SagaLib dependency, the required mods (#60), the mod's version, sortString
   const hasDep = loaded.modInfo.dependencies.some((d) => d.id === SAGALIB_ID)
   const dependencyMissing = needsLib && !hasDep
@@ -563,7 +600,8 @@ export function planExport(model: ModModel, loaded: ProjectState, index: GameInd
   const newGame = opts.gameVersion?.trim()
   const setGame = !!newGame && newGame !== loaded.modInfo.gameVersion && !opts.dialogOnly
   // SagaLib 1.1 features need SagaLib 1.1 (DESIGN-PHASE4.md): the dependency names the version
-  const libVersion = needsLib && (needsSagaLib14(m) || usesSettingVersions(plain)) ? '1.4.0' : needsLib && (needsSagaLib13(plain, modConds) || usesBountyCommands(exportableModel(expandModelGroups(model))) || hasVersions(plain)) ? '1.3.0' : needsLib && needsSagaLib12(m) ? '1.2.0' : needsLib && needsSagaLib11(m) ? '1.1.0' : null
+  // #97: visuals (SF_Visual and the rest) are SagaLib 1.5's
+  const libVersion = needsLib && (hasVisuals(m) || activeMenus(m).length > 0 || usesVisualCommands(m) || usesAddOp(m)) ? '1.5.0' : needsLib && (needsSagaLib14(m) || usesSettingVersions(plain)) ? '1.4.0' : needsLib && (needsSagaLib13(plain, modConds) || usesBountyCommands(exportableModel(expandModelGroups(model))) || hasVersions(plain)) ? '1.3.0' : needsLib && needsSagaLib12(m) ? '1.2.0' : needsLib && needsSagaLib11(m) ? '1.1.0' : null
   const depsNow = (() => { try { return (parseLooseObject(existing('mod_info.json') ?? '{}').value.dependencies as Record<string, unknown>[] | undefined) ?? [] } catch { return [] } })()
   const depNow = depsNow.find((d) => d?.id === SAGALIB_ID)
   const setLibVersion = !!libVersion && !opts.dialogOnly && (addDep || (!!depNow && String(depNow.version ?? '') !== libVersion && !(String(depNow.version ?? '') > libVersion)))

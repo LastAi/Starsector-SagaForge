@@ -179,7 +179,8 @@ you will use most.
   people beside them), an illustration, a large planet, a map marker, both fleets, one ship, or
   *keep* the previous picture. An illustration can have a second picture, **Female player**, shown
   instead when the player character is female (a scene with the player's figure in it). It needs
-  no SagaLib: the export writes a second rule on `$player.gender == FEMALE`.
+  no SagaLib: the export writes a second rule on `$player.gender == FEMALE`. **A visual (SagaLib,
+  Visuals page)** shows one of the mod's [visuals](visuals.md): a banner, a layered scene, a gauge.
 - **Text**: what the player reads. "Speech in quotes," narration in the second person. A blank line
   starts a new paragraph; a line with only `OR` starts a random variant. **+ variation** adds
   wording that changes with the situation (see [Saga › Add a phrase](saga.md#add-a-phrase)). For
@@ -197,8 +198,16 @@ you will use most.
 - **Options**: the choices under the text, numbered as in game. Each has a dot on the chart. **⋯**
   opens an option's settings: its id, a tooltip, a story-point cost (a green story option with
   vanilla's confirmation), the Esc shortcut, *show once* (per conversation or for good), *only show
-  if* conditions and *disabled if* conditions. With no options, the dialog continues to the next
-  node by itself.
+  if* conditions and *disabled if* conditions, a **Colour** (gray for an aside, bad, good, highlight,
+  or your own), a **Tooltip picture** (an icon, portrait, ship, illustration or visual shown when the
+  option is hovered) and **Drawer** (the option goes behind a gray "More..." with a "Back", Esc).
+  With no options, the dialog continues to the next node by itself. A long list can be shown in
+  pages (see [Options in pages](#options-in-pages)), and options can be shown as cards (see
+  [Cards](#cards)).
+- **Presentation**: the dialog's layout, font and clearing (see [Presentation](#presentation)).
+- **Prompt** (the line above the options instead of "You decide to...") and **Sliders** (a number
+  the player sets before picking an option, kept in a memory key while the dialog is open; vanilla's
+  AddSelector, drawn and draggable in the preview and Play).
 - **Extra conditions** and **Extra script lines**: rules.csv lines for things the editor has no form
   for. Most dialogs need none.
 
@@ -238,6 +247,90 @@ and a portrait that isn't the person the `$person…` tokens name.
 ![The token window on Back Taxes' comm link: Anselm Varro is $personName here](../img/quests-tokens.png)
 ![Typing $ in the dialog text suggests tokens](../img/quests-tokenac.png)
 
+#### Presentation
+
+A Dialog node's **Presentation** section changes how the dialog is laid out (SagaLib 1.5; the
+**Writes:** line under it shows the commands it exports):
+
+- **Layout**: **Keep the layout in force** (the default), **The game's layout**, **Wide (no picture)**
+  (the text runs into the picture's room), **Focus (text in the middle)** (letters, logs, terminals),
+  **Tall text** (the text panel grows upward, so the options stay put), **Cinema (short text band)**
+  under a scene, or a **Custom size** of the text panel (in the words `SF_Layout` reads: `600`,
+  `more200`, `less50`, `x1.5`, `base`, `same`) with the picture hidden or shown. A layout lasts until
+  another node sets one or a new picture puts the game's back.
+- **Font**: the text that follows in another of the game's fonts: Insignia, Orbitron (machines,
+  signage), Victor (a terminal), Small (notes, logs) or Large.
+- **Effects** › **comm static**: vanilla's comm-link flicker, once, for a bad signal or a hail.
+- **Clear** › **clear earlier text**: a fresh page; the earlier text goes, the node's own stays. Use it
+  after a wide layout, whose paragraphs are cut off in a narrower one (Problems warns when a node
+  narrows the text after a wider one without clearing). An Action node has the step **Clear the
+  text**.
+- **Visual again** › **start it over**: a visual already on screen is kept when a node shows it again
+  (its hands glide on); this builds it afresh.
+
+The game adds a rule's text before its layout changes, so a node whose layout changes the text's
+width or font writes its text after it (AddText), each paragraph with its highlights. Before the
+conversation hands the dialog back (to the menu, a comm link, the bar, other content, a fight, a
+raid), the export puts the game's layout and prompt back, so other mods' markets look as their mod
+made them. The dialog preview draws the layout, and Play follows it. The reference page **Dialog ›
+Presentation and option tools** (the ⓘ next to Presentation) lists every setting and what it exports.
+
+![The depot terminal in A Favour for Mousey: Victor font and comm static](../img/quests-node-presentation.png)
+
+#### Options in pages
+
+The game shows at most 9 options, and from 8 on the list scrolls under its fade; the 10th shows as
+"null.". **Options in pages** (under the options, offered from 6) splits a long list into pages with
+**Previous page** and **Next page**, as vanilla's paginated menus do (SagaLib's `SF_Pages`):
+
+- **of N**: how many options a page shows (2–8).
+- **Pin**: options shown on every page, under the page buttons (a Back or Leave). The option with the
+  Esc shortcut is the one Escape picks.
+- The box under it lists each page as the game shows it and how many options are on screen at once.
+
+Each page is rebuilt when it turns, so tooltips, story-point costs, other shortcuts and disabling
+don't carry over (a warning), and options with show conditions can't be paged (an error). Problems
+gives a hint at 7 options, a warning at 8–9 and an error from 10, each with **Show in pages**; it
+also warns when a page shows more than fits or nothing turns the pages. Turning pages on pins the Esc
+option and picks as many a page as keep 7 on screen. The preview and Play draw pages as vanilla does.
+
+![The Revenue Office's counter: seven options, four a page, Leave pinned](../img/quests-node-pages.png)
+
+#### Cards
+
+A Dialog node's **Cards** section shows chosen options as **cards** (a picture with a title and a
+line) or an **icon bar** (small pictures in a row), with SagaLib's `SF_Cards`. The options stay in
+the option list, so keys, reading aloud and other mods' options keep working.
+
+- **Where**: **Right: in the picture column** (the default), **Under a banner, in its empty side**,
+  **In the text** (an empty frame stays there after a pick: a warning), or a **Card stage**: the cards
+  across the dialog under a banner, over the text.
+- **Size**, **Card width**, **Title room** (15 px a title line; **Fit** grows it to the longest title),
+  **Fit** of the pictures, a **Detail line** under the cards (the hovered card's detail, or why it is
+  locked), and the **Titles**' alignment and margin. Every title is measured in the game's title font
+  at the card's width, and Problems flags one that runs past its card.
+- Tick an option to make it a card; its **⋯** opens the card: **Picture** (an image, a crop or a
+  visual), **Line**, **Detail**, **Locked unless** a memory key is set (the card shows greyed, with the
+  reason), and a **Hover scene**: hovering the card shows or hides a layer of a visual on screen.
+
+**Card dialogs** are one-offs, such as a card game or a draw (Problems notes each one):
+
+- **Replace mode**: the cards' options leave the list; keep a Back, Leave or Fold there, with Esc.
+- **Face-down cards** dealt from a **deck** (pictures, titles and values, also editable as text):
+  picking one turns it over, writes `<key>_value`, `_title` and `_result` (win, tie or lose against
+  the other face-down cards), then its option goes on. **+ Branch on the result** makes the Win / Tie
+  / Lose branch.
+
+The set goes into the mod's visuals file; the node writes `SF_Cards` after its options. The preview
+draws the cards in their place (they lift on hover, locked ones greyed, the hover scene plays), and
+Play deals and scores a face-down pick as SagaLib does.
+
+![Cards: three forms under the warrant banner, in replace mode](../img/quests-node-cards.png)
+![A card's settings: Form 9, locked until the orphanage's receipt](../img/quests-node-card-opt.png)
+![A card dialog: three face-down case files on a card stage](../img/quests-node-carddialog.png)
+![Play: the forms as cards next to the text, under the banner](../img/quests-play-cards.png)
+![Play: the audit's face-down files dealt on the stage](../img/quests-play-audit.png)
+
 #### Branch
 
 Picks a way on without showing anything to the player.
@@ -255,13 +348,15 @@ Picks a way on without showing anything to the player.
 #### Action
 
 Things that happen in order, then the quest goes on. Nothing is shown unless a step says so.
-**+ add…** offers: set a variable or flag, clear a flag, give or take credits, change reputation,
+**+ add…** offers: set a variable or flag, clear a flag, **add to a number** (see
+[Add to a number](#add-to-a-number)), give or take credits, change reputation,
 give or take an item, give a reward, story points, experience, spawn an encounter, an encounter
 leaves, place or remove an object, remove a person, spawn something at the random target, take or
 give the target's goods and pay for them (a commodity target), start another quest, add progress
 to a progress event, run a plugin (see [Plugin](#plugin)), start a MagicLib bounty, unlock a
 MagicLib achievement ([Saga › Achievements](saga.md#achievements)), unlock or grant Vaults of
-Knowledge research ([Saga › Research](saga.md#research)), or a raw rules.csv script line. Each step
+Knowledge research ([Saga › Research](saga.md#research)), clear the dialog's text, or a raw rules.csv
+script line. Each step
 has its help text under it. Two of them in more detail:
 
 - **Change reputation** chooses whose: a **faction**, a **person** (one of your characters or the
@@ -382,17 +477,32 @@ colonies across the sector). The class is in a jar your mod ships and implements
   Any name can be typed.
 - **Arguments**: `key = value` pairs the plugin gets; a value starting with `$` is read from memory
   when it runs.
+- **A described plugin** (see [Saga › Plugins](saga.md#plugins)) helps here: picking its class fills
+  its arguments (with their defaults) and, on an empty node, its results; an argument with listed
+  values is a dropdown ("from memory…" for a `$key`); **+ described: …** adds what the node lacks,
+  and arguments or results the description doesn't list are marked.
+- **Another mod's plugin** shows in the class list as "from <mod>" when that mod describes it and is
+  in [Saga › Mods](saga.md#mods). Problems gives an error when the plugin's mod isn't listed (with
+  **Add as required** / **optional**), and a warning when an optional mod's plugin runs without
+  **Only with** that mod.
 - **Results**: the results the plugin may return, one output each, plus **otherwise** (no result,
   another one, or a failure: SagaLib writes it to the log and the game goes on). The result is also
   kept in `$global.<quest>_<node>_result` for later Branches.
 
 The action **Run a plugin** (in Action nodes, world events and progress stages) runs one without
 branching. Play mode can't run Java: it shows a button per result and "No result, or the plugin
-fails". Problems checks the class, the jar and the results. Exported as `SF_RunPlugin`; needs
+fails", and starts with the samples of the described plugins' memory keys. Problems checks the
+class, the jar and the results. Exported as `SF_RunPlugin`; needs
 SagaLib 1.4. How to build a plugin jar is in
 [FORMATS.md, "Plugins"](https://github.com/LastAi/Starsector-SagaForge/blob/main/docs/FORMATS.md).
 
 ![A Plugin node: The Persea Fever in The Long Sleep](../img/quests-node-plugin.png)
+
+#### Open menu
+
+Opens one of the mod's [menus](menus.md) (an exchange or a document) over the dialog, and goes on by
+how it closed: **Took an offer** or **Closed**. With neither connected, the dialog keeps the options
+it had. See [Menus › The Open menu node](menus.md#the-open-menu-node).
 
 #### Node groups
 
@@ -476,6 +586,11 @@ options in the preview; the chart lights up the path taken.
 - **Restart**, **Step back** and **Play from selected** (start at the selected node) are in the
   toolbar. The list next to them applies a test profile when Play starts.
 - **Play log** explains every step (which rule fired and why).
+- Play follows the SagaLib 1.5 presentation: layouts, [cards](#cards) (a face-down pick is dealt and
+  scored as SagaLib does), [options in pages](#options-in-pages), sliders, and [menus](menus.md)
+  opened over the dialog (offers taken through Play's credits and cargo). The keys the described
+  plugins of the mod (and of the mods it lists) write start at their samples, logged, since Play
+  can't run Java.
 - In a random branch, **Next pick** in the branch's inspector forces what the next roll picks, so
   you can try each case.
 - With optional mods in [Saga › Mods](saga.md#mods), the toolbar has a switch for each: Play
@@ -493,6 +608,7 @@ See [Test a quest in Play mode](#test-a-quest-in-play-mode).
 ![Play mode in A Favour for Mousey: the workshop's options](../img/quests-play-offer.png)
 ![The Other Captain starts at a Hegemony market: Play offers markets that fit](../img/quests-play-start.png)
 ![Out in space after Leave: travel to the next place, restart or step back](../img/quests-play-space.png)
+![Options in pages in Play: the counter's first page, Leave pinned](../img/quests-play-pages.png)
 
 ### The script and rules views
 
@@ -791,3 +907,54 @@ everywhere in the mod, but players in the middle of the quest lose it after a re
 warns you. To release an update safely, see [Export › Release an update](export.md#release-an-update).
 
 ![Change the quest's id](../img/quests-changeid.png)
+
+### Add to a number
+
+For a value that goes up and down within limits: hearts 0–5, a warrant, a reputation of your own.
+
+1. Add an **Action** node where it happens (for the Revenue Office: after a form is filed).
+2. **+ add…** › **Add to a number**.
+3. **Number**: one of the quest's number variables, **+ New number** (it starts at 0), or **Another
+   memory key…** (`$global.toc_warrant`).
+4. **Change**: **Add** or **Take away**, and how much (a number or a key).
+5. **Limits**: **never below** and **never above** (numbers or keys). The sentence under it says what
+   it does ("Adds 50 to $global.toc_warrant; it stays between 0 and 500"), and the chart shows
+   `$global.toc_warrant + 50 (0–500)`.
+
+It exports as SagaLib 1.5's `SF_Add`; Play runs it, and the flags registry counts it as setting the
+key. Taking away a key's amount isn't offered (`SF_Add` reads a key as it is).
+
+![Add to a number: a processing fee on the warrant, kept between 0 and 500](../img/quests-node-add.png)
+
+### Show options as cards
+
+1. Select the Dialog node. In **Cards**, tick **show options as cards**.
+2. **Where**: under a banner the node (or an earlier one) shows, or on the right in the picture
+   column.
+3. Tick the options that become cards; for each, **⋯**: a **Picture**, a **Line**, a **Detail**.
+4. Optional: **Locked unless** a memory key (with the reason), so the card shows greyed until the
+   player has earned it, and a **Hover scene** that shows a layer of the banner while the card is
+   hovered.
+5. Check Problems: a title too long for its card is flagged (**Title room › Fit** grows the room).
+6. **Play** shows the cards where the game will; **Save** and **Export**.
+
+For a card game, see [Cards](#cards): **Replace mode**, face-down cards from a deck and **+ Branch on
+the result**.
+
+### Put a long option list in pages
+
+1. Select the Dialog node with many options (from 6).
+2. Under the options, tick **Options in pages** and set how many a page shows.
+3. **Pin** the options every page needs (Leave, Back). The Esc option is the one Escape picks.
+4. Read the box under it: each page as the game shows it.
+5. **Play** pages through it with **Previous page** / **Next page**.
+
+### Change the look of a dialog
+
+1. Select the Dialog node. In **Presentation**, pick a **Layout** (**Focus** for a letter or a
+   terminal, **Wide** for a long text without a picture).
+2. Optional: a **Font** (Victor for a terminal) and **comm static**.
+3. The dialog preview shows the result; **Writes:** shows the commands.
+4. On the node after it, pick **The game's layout** (or another layout) when the scene is over, and
+   tick **clear earlier text** if the text gets narrower.
+5. The export puts the game's layout back when the conversation leaves, so you only set what changes.

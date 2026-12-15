@@ -12,8 +12,12 @@ Saga Forge keeps two kinds of files in a mod:
   folder, and it is left out of release zips.
 - **The game files**, written by **Export**: `rules.csv` rows, CSV rows (items, descriptions,
   missions, bar events, loot), faction files, SagaLib's JSON in `data/sagaforge/` and its index
-  `data/config/sagaforge/content.csv`, the illustrations in `data/config/settings.json`, and
-  `mod_info.json`. Faction files are also written on Save.
+  `data/config/sagaforge/content.csv` (with the [visuals](visuals.md) in `data/sagaforge/visuals/`
+  and the [menus](menus.md) in `data/sagaforge/menus/`), the files built from your crops in
+  `graphics/sagaforge/`, `IMAGE_CREDITS.csv` (the images of others the mod uses, see
+  [Images › Originals](images.md#originals)), the plugin descriptions other mods read
+  (`data/sagaforge/plugins.json`, see [Saga › Plugins](saga.md#plugins)), the illustrations in
+  `data/config/settings.json`, and `mod_info.json`. Faction files are also written on Save.
 
 Export works from the saved plans, so it saves first if there are unsaved changes. Nothing is
 written until you press **Export**.
@@ -63,7 +67,7 @@ last 10 are kept).
 
 After an export the dialog shows the files written, and **Mark as released**:
 
-![After Export: the files written, and the Mark as released box](../img/export-done.png)
+![After Export: Heliopolis was up to date; the Mark as released box with its zip options](../img/export-done-view.png)
 
 - It stores a snapshot of every id saves can depend on (quests and their stages and variables,
   flags, people, markets, systems and their objects, factions, items, encounters) in
@@ -115,11 +119,11 @@ are kept for a forum post draft that is coming later; they do nothing yet.
    leave **Add the required mods to mod_info.json dependencies** ticked too.
 4. If errors are listed, Export is blocked: fix them first (see
    [Problems › Fix a problem](problems.md#fix-a-problem)). Read the warnings.
-5. **Export**. The dialog lists the files it wrote (here 19, the first export of The Other
-   Captain: its dialog, item, descriptions, pictures, SagaLib's files for its quests, people,
-   system, encounters and crisis bar, and the index) and where the old versions went.
+5. **Export**. The dialog lists the files it wrote and where the old versions went. Here, The
+   Other Captain after the guide added its Revenue Office: 11 files, the dialog and its texts, the
+   visuals, the two menus, the mods it lists, the index, and the four crop files built from its originals.
 
-![Exported: 19 files written](../img/export-done.png)
+![Exported: 11 files written, the crops' files among them](../img/export-done.png)
 
 To try it, link the mod into the game's mods folder (see
 [Getting started and Settings › Choose your mods folder](settings.md#choose-your-mods-folder)),

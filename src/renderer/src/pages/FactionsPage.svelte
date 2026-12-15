@@ -189,7 +189,7 @@
     const id = sel
     if (!id) return
     edRt((rt) => {
-      const r = (rt.relations[id] ??= {})
+      const r = ((rt.relations[id] ??= {}), rt.relations[id])
       if (v === undefined) { delete r[other]; if (rt.relationMods?.[id]) delete rt.relationMods[id][other] }
       else r[other] = Math.max(-1, Math.min(1, v))
       if (!Object.keys(r).length) delete rt.relations[id]
@@ -200,8 +200,8 @@
     const id = sel
     if (!id) return
     edRt((rt) => {
-      const rm = (rt.relationMods ??= {})
-      const x = (rm[id] ??= {})
+      const rm = ((rt.relationMods ??= {}), rt.relationMods)
+      const x = ((rm[id] ??= {}), rm[id])
       if (c) x[other] = c
       else delete x[other]
       if (!Object.keys(x).length) delete rm[id]
@@ -214,7 +214,7 @@
     const id = sel
     if (!id) return
     edRt((rt) => {
-      const l = (rt.scripted[id] ??= []).filter((x) => x.op !== 'hideFromIntelTab')
+      const l = (rt.scripted[id] ??= [], rt.scripted[id]).filter((x) => x.op !== 'hideFromIntelTab')
       if (c) l.push({ op: 'hideFromIntelTab', path: '', value: '', mods: c })
       if (l.length) rt.scripted[id] = l
       else delete rt.scripted[id]
@@ -234,7 +234,7 @@
   function createNex() {
     const id = sel
     if (!id) return
-    project.change((mm) => { (mm.nexerelin ??= {})[id] = newNexConfig() })
+    project.change((mm) => { ((mm.nexerelin ??= {}), mm.nexerelin)[id] = newNexConfig() })
   }
   function removeNex() {
     const id = sel

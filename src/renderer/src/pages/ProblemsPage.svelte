@@ -4,6 +4,7 @@
   import { app, type PageId } from '../state/app.svelte'
   import { project } from '../state/project.svelte'
   import { problems, applyProblemFix } from '../state/problems.svelte'
+  import { groupProblems } from '../../../shared/problemgroups'
 
   const LEVELS: { id: ProblemLevel; label: string; cls: string }[] = [
     { id: 'error', label: 'Errors', cls: 'e' }, { id: 'todo', label: 'To do', cls: 't' }, { id: 'warning', label: 'Warnings', cls: 'w' }, { id: 'save', label: 'Save warnings', cls: 's' },
@@ -11,7 +12,7 @@
   ]
   let show = $state<Record<ProblemLevel, boolean>>({ error: true, todo: true, warning: true, save: true, style: true, info: app.smokeModal === 'info' })
   let filter = $state('')
-  let sel = $state(-1)
+  let sel = $state<Problem | null>(null)
   // walk F30: most severe first (errors, to-dos, warnings…), otherwise in the order the checks found them
   const rank = (l: ProblemLevel) => LEVELS.findIndex((x) => x.id === l)
   const list = $derived(problems.all.filter((p) => show[p.level] && (!filter || `${p.area} ${p.message}`.toLowerCase().includes(filter.toLowerCase())))
@@ -48,7 +49,33 @@
     project.change((m) => { m.project.ignores.push({ key: p.key!, reason: reason || '(no reason given)' }) })
   }
   const level = (l: ProblemLevel) => LEVELS.find((x) => x.id === l)!
+  const icon = (l: ProblemLevel) => (l === 'error' ? '!' : l === 'todo' ? '✎' : l === 'save' ? 'S' : l === 'style' ? '¶' : l === 'info' ? 'i' : '?')
+  // #97 M6: three or more alike (the same but for the names in them) are one row, opened on a click
+  const rows = $derived(groupProblems(list))
+  let openGroups = $state<Record<string, boolean>>({})
+  async function ignoreAll(ps: Problem[]) {
+    const reason = await app.ask(`Why can these ${ps.length} be ignored? (kept in sagaforge/project.json, one entry each)`, '', 'Ignore all')
+    if (reason === null) return
+    project.change((m) => { for (const p of ps) if (p.key && !m.project.ignores.some((g) => g.key === p.key)) m.project.ignores.push({ key: p.key, reason: reason || '(no reason given)' }) })
+  }
 </script>
+
+{#snippet prow(p: Problem, inGroup: boolean)}
+  {@const l = level(p.level)}
+  <div class="prow" class:on={sel === p} class:sub={inGroup}>
+    <span class="ico {l.cls}">{icon(p.level)}</span>
+    <span class="area">{p.area}</span>
+    <div>
+      <div>{p.message}</div>
+      <div class="fix">
+        {#each p.fixes ?? [] as f, j (j)}<button class="mini" onclick={() => fix(p, f.action, f.arg)}>{f.label}</button>{/each}
+        {#if p.ref && p.ref.page !== 'index'}<button class="mini" onclick={() => { sel = p; open(p) }}>Open</button>{/if}
+        {#if p.key && p.level !== 'error'}<button class="mini" onclick={() => ignore(p)}>Ignore…</button>{/if}
+      </div>
+    </div>
+    <span class="place muted mono">{p.file ?? (p.ref ? `${p.ref.page}${p.ref.id ? ` · ${p.ref.id}` : ''}${p.ref.sub ? ` · ${p.ref.sub}` : ''}` : '')}</span>
+  </div>
+{/snippet}
 
 <div class="page">
   <div class="toolbar">
@@ -61,21 +88,25 @@
     <button class="primary" onclick={() => problems.checkMod()} disabled={!project.m || problems.checking}>{problems.checking ? 'Checking…' : 'Check mod'}</button>
   </div>
   <div class="scroll">
-    {#each list as p, i (i)}
-      {@const l = level(p.level)}
-      <div class="prow" class:on={sel === i}>
-        <span class="ico {l.cls}">{p.level === 'error' ? '!' : p.level === 'todo' ? '✎' : p.level === 'save' ? 'S' : p.level === 'style' ? '¶' : p.level === 'info' ? 'i' : '?'}</span>
-        <span class="area">{p.area}</span>
-        <div>
-          <div>{p.message}</div>
-          <div class="fix">
-            {#each p.fixes ?? [] as f, j (j)}<button class="mini" onclick={() => fix(p, f.action, f.arg)}>{f.label}</button>{/each}
-            {#if p.ref && p.ref.page !== 'index'}<button class="mini" onclick={() => { sel = i; open(p) }}>Open</button>{/if}
-            {#if p.key && p.level !== 'error'}<button class="mini" onclick={() => ignore(p)}>Ignore…</button>{/if}
+    {#each rows as row, ri (ri)}
+      {#if row.kind === 'one'}
+        {@render prow(row.p, false)}
+      {:else}
+        {@const l = level(row.items[0].level)}
+        {@const gk = `${row.items[0].level}|${row.items[0].area}|${row.shape}`}
+        <div class="prow grp">
+          <span class="ico {l.cls}">{icon(row.items[0].level)}</span>
+          <span class="area">{row.items[0].area}</span>
+          <div>
+            <div><button class="linkish" onclick={() => (openGroups = { ...openGroups, [gk]: !openGroups[gk] })}>{openGroups[gk] ? '▾' : '▸'} {row.items.length} alike</button> {row.items[0].message}{row.items.length > 1 ? ' …' : ''}</div>
+            <div class="fix">
+              {#if row.items.every((p) => p.key) && row.items[0].level !== 'error'}<button class="mini" onclick={() => ignoreAll(row.items)}>Ignore all {row.items.length}…</button>{/if}
+            </div>
           </div>
+          <span class="place muted mono">{row.items.length} problems</span>
         </div>
-        <span class="place muted mono">{p.file ?? (p.ref ? `${p.ref.page}${p.ref.id ? ` · ${p.ref.id}` : ''}${p.ref.sub ? ` · ${p.ref.sub}` : ''}` : '')}</span>
-      </div>
+        {#if openGroups[gk]}{#each row.items as p, k (k)}{@render prow(p, true)}{/each}{/if}
+      {/if}
     {:else}
       <div class="empty muted">{project.m ? 'No problems.' : 'No active mod.'} Errors block Export; warnings, save warnings and style notes don't.</div>
     {/each}
@@ -95,6 +126,9 @@
   .scroll { overflow: auto; }
   .prow { display: grid; grid-template-columns: 22px 110px minmax(0, 1fr) 260px; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #1e242c; align-items: start; font-size: 12px; }
   .prow.on { background: #1f2a38; }
+  .prow.grp { background: #151a20; }
+  .prow.sub { padding-left: 28px; background: #12161b; }
+  .linkish { border: none; background: none; color: var(--accent); padding: 0; font-size: 12px; }
   .area { color: var(--muted); }
   .place { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fix { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }

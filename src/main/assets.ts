@@ -9,7 +9,8 @@ import { isFile } from './install'
 import type { IndexCache } from './gameindex'
 import type { FontData, ImageData } from '../shared/api'
 
-const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
+// #97: GIFs too (the Visuals page turns an animated one into a sprite sheet)
+const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
 
 /** Game paths use forward slashes and are relative to a source folder. */
 function safeRel(p: string): string | null {

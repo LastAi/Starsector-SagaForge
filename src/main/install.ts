@@ -71,7 +71,7 @@ async function readMod(dir: string, folder: string, problems: Problem[]): Promis
     return {
       id, name: String(value.name ?? id), version: versionString(value.version), folder, dir,
       realDir: realpathLoose(dir), isCore: false, isLink: fs.lstatSync(dir).isSymbolicLink(),
-      dependencies: deps, gameVersion: String(value.gameVersion ?? ''), utility: value.utility === true,
+      dependencies: deps, gameVersion: String(value.gameVersion ?? ''), utility: value.utility === true, ...(typeof value.author === 'string' && value.author.trim() ? { author: value.author.trim() } : {}),
       sortString: value.sortString == null ? '' : String(value.sortString),
       ...sagaInfo(dir, id)
     }

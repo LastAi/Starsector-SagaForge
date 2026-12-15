@@ -1,5 +1,342 @@
 # Changelog
 
+## 1.4.0 (2026-12-14)
+
+For Starsector **0.98a and 0.98.5a**, with **SagaLib 1.5.0**: visuals (named, layered pictures for
+dialogs, with crops of originals, clocks and dials), dialog presentation (layouts, banners, option
+colours, tooltips and pages), option cards and card dialogs, the Menus page (exchanges and documents),
+and shared plugins (another mod's described SagaLib plugin, visuals and image sets). Each part passed its
+in-game list (docs/INGAME-CHECKS.md, tasks #97–#101); not run in game: a translated menu, and menus at 165% UI scale.
+
+- **0.98.5a data rebuilt from 0.98.5a-RC10** (was RC5; `scripts/build-defs-0985a.cjs`): `PersonCMD`'s
+  `makeNonStoryCritical` action, and three new vanilla triggers (`IscareReceiveCommsID`,
+  `locrlfOfferTextBar2opts` / `…Contact2opts`, `PKpatherTurnInOptions`) with updated rule counts.
+- **Fixed (found while retaking the guide's pictures):** a card dialog's `+ Branch on the result` read
+  `<key>_result` and Problems said "nothing sets it" (the flags registry now counts a reveal's `_value`,
+  `_title` and `_result` as set by SagaLib); Play started with the samples of every installed mod's
+  described plugins, now only the mod's own and those of the mods in Saga › Mods; small thumbnails (a
+  card's picture, an image set's rows, a tooltip picture) drew nothing for a crop and printed "no picture
+  here", now they cut it from its original as the Visuals preview does. Reference pages: the Open menu
+  node and "A visual (SagaLib)" are listed. Screenshot mode (for the user guide): `visuals:<id>:layer=…,
+  scenario=…`, `visuals::set=…`, a node's `sect=<section>` and `card=<option>`.
+- **Fix: a false "the game drops a quote mark" warning** on options wholly in quotes (`"What's the catch?"`)
+  in a translatable mod: the export writes such a label without its outer quotes, so nothing is dropped.
+  The warning stays for labels that only end in a quote, and for mods that aren't translatable.
+- **Vanguard Compact example 1.0.2**: The Lost Convoy moves the journal to "Board the convoy" once the
+  ambush is decided, so the wreck can't be boarded while the pirates still wait (it opened with that
+  warning). Its rules also gain the quest-state guards later Saga Forge versions write. Opens with no
+  warnings.
+- **Fix: a research cost of `research_databank` warned when AoTD isn't installed.** Vaults of Knowledge's
+  own items (its commodities and special items) now count as known for a tech's costs: a tech is only
+  read when VoK is on, and VoK brings them.
+- **Fix: Export's checkboxes wrapped oddly.** "with the original images (…)" and the other long labels
+  under Export were laid out as separate columns; they now wrap as one line of text, the box at its start.
+- **Shared plugins: use another mod's SagaLib plugin** (needs SagaLib 1.5.0). A mod that describes its plugins on
+  Saga › Plugins now exports them (`data/sagaforge/plugins.json`), and a mod that lists it in Saga › Mods
+  gets the same help: the class in the Plugin node's picker ("from <mod>"), its args as dropdowns, its results
+  as outputs, its keys counted as set, its samples in previews; Saga › Plugins shows them read-only under
+  "From other mods". Its visuals and image sets can go inside your own visuals (nested, or `set:` pictures),
+  referenced from its folder and never copied; IMAGE_CREDITS.csv lists them as referenced. Problems: an error
+  when a plugin's mod isn't in Saga › Mods (Add as required / optional), a warning when an optional mod's
+  plugin runs without "Only with"; a visual made with an optional mod's parts is exported with its condition,
+  so SagaLib skips it quietly when that mod is off. Example: EditorScratchpadMod's Test 101 uses Card Table
+  Lab's poker table.
+- **Fix: leaving a conversation with SagaLib pictures brought back the conversation's own picture** (found in
+  Test 101): a quest that shows SagaLib visuals or cards in the picture panel now writes `SF_Visual save`
+  before its first picture of its own, so the way out restores the place's picture.
+- **Menus page** (task #100, S4 of SagaLib's PRESENTATION.md, E5 and E8; SagaLib 1.5.0). The mod's special
+  menus, full-screen panels SagaLib opens over the dialog:
+  - **Exchange**: currency (credits, an item, or the mod's own number in memory, e.g. scrip), offers (name,
+    text, icon, price, items it also costs, items, blueprints, ships or currency it gives, stock per
+    playthrough; a blueprint with a stock of 1 is a one-time sale).
+  - **Document**: pages (title, picture, text; a blank line starts a paragraph), in order. A page can
+    **give something** once per playthrough (blueprints, items, ships, credits), with a button on the page
+    (its words before and after) or when it is first read, and run **steps when first read** (start a quest,
+    set a flag, place an object, reputation, …: the world events' steps, run by SagaLib while the menu is open):
+    a pirate captain's log with a ship schematic on one page and the treasure's coordinates on another.
+  - **Button texts**: the menu's own words (Close, Previous / Next, "Page {page} of {pages}", the balance,
+    the offer line, the reasons on the buttons) can be changed; they are translated like the other texts.
+  - A **preview** drawn as SagaLib lays the menu out (picture and text at 36 %, offers with their icons,
+    grey lines and reasons; a document's picture at 42 %, Previous / Next); **Try it** takes offers with a
+    wallet of its own.
+  - **Open menu** node (Quests): opens a menu (`SF_Menu <menu> <quest>_<node>_closed`); outputs **Took an
+    offer** (`$sagaforge_menu_taken > 0`) and **Closed**; neither connected: the dialog keeps its options.
+    "+ New" makes a menu from the node. Condition templates: the visit, each offer taken, sold out, the
+    currency. **Play** opens the menu over the dialog: offers are taken through the simulated credits, cargo
+    and memory (Step back undoes them), Close fires what follows.
+  - Export: `data/sagaforge/menus/<id>.json` and a content.csv row each (an inactive menu isn't exported; an
+    Open menu node using it is an error), SagaLib 1.5.0 as the dependency.
+  - Checks: ids, items and ships the game doesn't know, bad quantities, a variable currency without a
+    `$global` key or a name, an offer that gives nothing or gains less than it costs, a label that lost a
+    `{placeholder}`, sizes for small screens, empty pages, a menu nothing opens (info), missing picture files
+    (Check mod). Menu pictures count as image uses (crop sizes, "where used").
+  - **Translations (E8)**: menus (title, text, currency name, offers, pages, button texts) and card sets
+    (titles, lines, details, lock reasons, the reveal's lines, the deck's titles) are in the translation
+    file; a translatable mod writes every button text for the translator. **Translated card titles are
+    measured** at their card's width in the game's title font (E11): one too long for its room is flagged.
+  - Test content: EditorScratchpadMod "Test 100", the #96 exchange and log made in the editor.
+
+- **Option cards and card dialogs** (task #99, S3 of SagaLib's PRESENTATION.md; SagaLib 1.5.0). A Dialog
+  node's new **Cards** section shows chosen options as cards or an icon bar (SF_Cards): on the right by
+  default, under a banner in its empty side, in the text (with a warning: an empty frame stays after a pick)
+  or on a **card stage**. Each option's ⋯ card: picture (an image, a crop or a visual), title, line, detail,
+  **Locked unless** a memory key (with the reason), a **hover scene** (a layer of a visual shown or hidden).
+  **Card dialogs** (one-offs, noted in Problems): replace mode (the cards' options leave the list) and
+  **face-down cards** dealt from a deck (pictures, titles, values; editable as text), the result in
+  `<key>_value`, `_title`, `_result`; **+ Branch on the result** makes the Win / Tie / Lose branch.
+  - Export: the set goes into the mod's visuals file (`cards`), `SF_Cards` after the options; a node right
+    after a card stage that keeps the picture shows the text again under the banner.
+  - Checks: no story-point or disable-able options as cards; replace mode keeps a Back/Leave (with Esc) in
+    the list; face-down cards need replace mode, a back and a deck as large as the hand; a stage needs a
+    banner; hovers name a visual and layer the mod has; cards with pages or the drawer; a locked card whose
+    option stays pickable. **Card text (E11):** every title is measured in the game's title font
+    (orbitron12condensed) at the card's width, the deck's longest title for face-down cards, and the detail
+    line across the set; the Cards section draws the titles at their real size.
+  - The mock-up draws the cards in their place (lift on hover, the detail line, locked cards greyed, the
+    hover scene); Play deals and scores a face-down pick as SagaLib does and prints its lines.
+  - Card pictures count as image uses: the file check, a visual's users, and crop sizes.
+  - **Title alignment** (after in-game test 99 (e)): Cards › Titles sets each line left, centred or right,
+    and a margin; Detail align for the detail line. The lines always start at the top of their room, so a
+    row's titles line up (a title too long runs down past the card). SagaLib 1.5.0 now lays card titles out
+    itself, one line at a time (the game's paragraph label can only place its text as one block); the check,
+    the mock-up and "Titles at their real size" follow the same layout.
+  - **Title room › Fit** grows the room to the longest title the set can show (the deck's too); the same
+    fix is offered on the warning in Problems.
+  - **Text measured as the game does** (in-game run 2): a letter is its xoffset plus its xadvance, about
+    1 px more than before, so "Ace of Spades" wraps on a 104-px card in the editor as it does in game.
+  - **Leaving puts the place's picture back** (in-game run 2: the table's banner stayed over the station's
+    menu): after a SagaLib visual or cards in the picture panel, the way out writes `SF_Visual restore`
+    (SagaLib 1.5.0). Play shows the same.
+  - Test content: EditorScratchpadMod "Test 99", the #96 card game rebuilt in the editor (its card set
+    exports identical to the hand-written one).
+
+- **Dialog node presentation** (task #98, S2 of SagaLib's PRESENTATION.md; SagaLib 1.5.0). A Dialog node's
+  new Presentation section:
+  - **Layout**: keep (default), the game's, Wide, Focus, Tall, Cinema, or a custom text panel size (SF_Layout
+    words: 600, more200, x1.5, base, same) with the picture hidden or shown; **Font** and **Comm static**.
+    The mock-up draws the layout; Play follows it.
+  - **The AddText rule**: a node whose layout changes the text's width or font writes its text after it as
+    AddText (double quotes kept, `\"`), each paragraph with its highlights; so do the nodes after it that
+    change the layout again. Only the part of the conversation a layout can reach is affected.
+  - **Leaving**: before the conversation hands the dialog back (the menu, a comm, the bar, other content,
+    a fight, a raid), the game's layout and prompt are put back, so other mods' markets look as their mod
+    made them. Problems warns about ways out written by hand.
+  - **Review fixes:** the Presentation section always shows what the node writes ("Writes:"); an
+    option's tooltip picture is shown under its field; ships are drawn by their sprite (the tooltip, the
+    field, and ship layers on the Visuals page: the index now reads each hull's spriteName); a slider
+    can show above a chosen option (AddSelector's order; that node's options are numbered 10, 20…).
+  - **Tall** grows the text upward (SagaLib), so the options stay put: no "4 options with Tall" limit.
+  - **A banner after another layout** writes the game's layout first: a banner sets only the text's
+    height, so "text on the right" after "text across" stayed across (found in game).
+  - **Leaving after a width change** clears the text first: text already laid out wide is cut off at the
+    column's edge once the game's layout is back (found in game at a bar). There, "back to the bar" goes
+    straight to the bar's picture and options (vanilla's `returnFromEvent false`), and a last page with no
+    options gets a Continue of its own, so its text is read before it is cleared.
+  - **Clear earlier text** (SF_ClearText, or `all` when the node's text comes after it) and an Action step
+    **Clear the text**. Problems warns when a node narrows the text after a wider one without clearing
+    (a fix ticks it).
+  - **Visual again**: SagaLib now keeps a visual already on screen (hands glide on, swaps stay); "start it
+    over" writes `SF_Visual … restart`.
+  - **Prompt** (SetPromptText) and **Sliders** (AddSelector: a memory key, label, range, colour), with the
+    slider drawn and draggable in the mock-up and Play.
+- **Option tools**: an option's **Colour** (SetOptionColor: gray, bad, good, highlight or your own),
+  **Tooltip picture** (SF_OptionPicture: an icon, portrait, ship, illustration or visual; shown in the
+  mock-up's tooltip) and **Drawer**: options behind a gray "More..." with "Back" (Esc), written as two
+  option sets in plain rules. The option-count checks know Tall (about 4 fit), sliders (two options' room)
+  and the drawer. Reference: Dialog › Presentation and option tools.
+- The Visuals check "this node's own text wraps at the old width" is gone: the export now writes such
+  text after the layout.
+
+- **A free crop's file is sized for its largest use** (user, 2026-12-02). Its file is made sharp (detail 1.00)
+  at the biggest size a visual draws it (the Default scenario; layers drawn at the file's own size don't count), never
+  more than the original has. Stored for shows where that comes from; "own size" pins a width instead. New free crops
+  follow their uses; Export, the views it writes, the costs, hints and the optimized packing all use the same sizes
+  (a change of use marks the packing stale). The clock's hand went from 68 × 172 to 39 × 99.
+- **Clocks and dials: pivots, turning and growing from memory, hands, faces at an angle** (user,
+  2026-12-02, SagaLib 1.5.0 core/Pose). An image layer's new "Turn and pivot" section:
+  - **Pivot**: click the point it turns and grows around on its picture; that point sits at its position.
+  - **Turn** and **Grow** from memory (a number, a key or a {$key} text), gliding over **Glide** seconds
+    the short way, clockwise, counter-clockwise or exact (whole turns, for a minute hand).
+  - **+ Hand**: a layer type turned by value / max of a dial (start, sweep, which way the picture points).
+  - **Face**: "Pick the face…", then three clicks on the preview (the centre, 12 and 3 o'clock). The layer
+    lies on a face seen at an angle, so a hand follows its ellipse and is foreshortened with it.
+  The preview draws it as the game does. A posed layer is moved in the preview and sized in the form; its
+  outline turns with it and shows the pivot. Problems checks the new values. Crop uses count a grow from
+  the Default scenario. Demo: EditorScratchpadMod "Test 97 - the clock".
+- **A free-shape crop shows its sharpness where it is used** (user, 2026-12-02). A free shape has no
+  size on screen of its own, so one "detail" number for it meant little. Images › Original now lists
+  each place it is drawn instead ("Banner scene › left, 132 × 210, 0.17"), through nested visuals and
+  image sets, at the size the visual's Default scenario draws it (a moment's pop or zoom isn't counted).
+  Moving or resizing the crop updates the numbers. "Shown at" for a free shape is now "Stored for": the
+  width that decides how many of the original's pixels Export keeps. The crop list and Images › Crops
+  show "2 uses" / "not used yet" for it. The Shape list no longer offers N (free, inside visuals), which
+  showed for every free crop.
+- **Fixed: the original editor stretched a tall picture in a wide window** (user, 2026-12-02). The
+  picture now fits the panel's width and height with its proportions kept.
+- **Fixed: "+ Image…" added nothing to a visual with no layers yet** (user, 2026-12-01). The edit
+  created the list with `(x.layers ??= []).push(…)`; on Svelte state that pushes into the plain array,
+  not the state's copy (the same pitfall as #67's first version). The same form is gone from every
+  editor edit (the first visual, image set, plugin, mod, setting, original, and objects such as a
+  faction's relations), and a test now scans the editor's code for it. The add-image dialog also
+  shows an error that happens after it closes, and long file names wrap instead of widening it.
+- **Fixed: a quest and a system with the same id lost the quest in game** (Heliopolis, in game
+  2026-12-01: "unknown quest hel_persea", so the Custodian fight never started). The game merges
+  content.csv by its id column, so the system's row replaced the quest's. Export now gives a repeated
+  id its type (`hel_persea.system`); SagaLib reads each item's id from its file, so nothing else
+  changes. The mod's LunaSettings.csv row was also listed twice; now once.
+- **"Add to a number" is a small form now** (user, 2026-12-01: the one-line box was too hard to use).
+  Number: a list of the quest's number variables, "+ New number" to make one (starting at 0), or
+  another memory key. Change: Add or Take away, and how much. Limits: never below / never above.
+  A sentence says what it does ("Adds 2 to hearts; it stays between 0 and 5"), and the chart shows
+  "hearts + 2 (0–5)". Taking away a memory key's amount isn't offered (SF_Add reads a key as it is).
+- **Options in pages: the inspector shows the pages** (in game, user 2026-12-01: with 4 of 9 options
+  "on every page" and 5 a page, the other 5 fit on one page, so there was no Previous / Next). Under
+  the settings, a box lists each page as the game shows it and how many options show at once.
+  "On every page" is now called **Pin**. It warns, as Problems does, when nothing turns pages
+  ("pagesnone") and when a page shows more than 7 or 9 options, counting the two page buttons
+  ("pagecount"). Turning pages on (or the Problems fix) pins the Esc option and picks as many a page as
+  keep 7 on screen (4 with one pinned). The mock-up and Play now draw pages exactly as vanilla's
+  PaginatedOptions: both page buttons always (the one that can't turn greyed out) and blank spacers
+  on a short last page.
+- **Visuals: a Default preview scenario on every visual** (user, 2026-12-01). It comes first in the
+  list and can't be renamed or deleted. It gives the preview values to show while you place layers,
+  and a visual's parent starts from it: when a visual starts reading a key (a visual put inside it, an
+  arg pointed at a memory key, a new text), its Default gets the value the inner visual's Default has
+  (through the arg), else the plugin's sample, else a guess. Keys it read before are left alone, so
+  one you cleared stays unset. Older visuals get one when the mod opens, made from their first
+  scenario; it's saved with the next Save. Deleting a layer (✕) now asks first.
+- **Checks and tools** (milestone 6):
+  - **Visuals: a layer past the edge.** The layers list marks with ✂ a layer that reaches past the
+    visual where it rests (turned corners counted; parallax and reactions aside), and the inspector
+    says how far: the game cuts that part off. A warning, not an error (a card half off the table is
+    fine); a layer that covers the whole frame is meant to and isn't marked.
+  - **Problems: alike problems grouped.** Three or more of the same level and area whose messages
+    differ only in names, keys or numbers are one row ("18 alike"), opened with a click, with
+    "Ignore all…".
+  - **Images › Original: Grid…** cuts a sheet into crops at once: columns × rows (only the first N),
+    a border, gaps, the names in reading order (a deck: h_a, h_2 …) or a prefix and number, the
+    width they are shown at. An image set's "Add the crops of an original" then makes the deck.
+  - **Dialog nodes: options in pages** (SagaLib 1.5 SF_Pages): a toggle under the options (offered
+    from 6), pages of 2–8, the options shown on every page (a Back or Leave), Esc's option as the
+    escape. Problems: 7 options a hint, 8–9 a warning (the list scrolls under the game's fade), 10
+    and more an error (the 10th shows "null."), each with "Show in pages"; options with conditions
+    can't be paged (error), tooltips, story costs, shortcuts and disabling are lost in pages
+    (warning). Play pages them as vanilla does (Previous page / Next page).
+  - **Action: "Add to a number"** (SagaLib 1.5 SF_Add, new): adds to (or takes from) a number in
+    memory and keeps it between a lowest and highest value (numbers or keys: hearts 0–5). Play runs
+    it; the flags registry counts it as setting the key.
+- **Saga › Plugins** (milestone 5): each plugin class described once, kept in
+  sagaforge/plugins.json (editor only, never exported). Its args (the values each takes, a default,
+  what it means), the results it may return, and the memory keys it writes (type, a sample, what it
+  means). "Not described" lists the classes the mod runs or its jars hold; describing one takes the
+  args and results its nodes already use ("Fill from the nodes" adds later ones). The keys the mod
+  reads but nothing sets are offered with their scenario samples (one by one or "+ all").
+  - Plugin nodes and "Run a plugin": picking a described class fills its args (with defaults) and,
+    on an empty node, its results; an arg with values is a dropdown ("from memory…" for a $key);
+    "+ described: …" adds the args or results it lacks; args and results it doesn't list are marked.
+  - The flags registry: what the mod's visuals read is now in it (so a key nothing sets warns), and
+    the keys a described plugin writes count as set where a node runs it. CardTableLab: 37 warnings
+    → 0 once PokerTable is described.
+  - Samples: the Visuals page's "Fill samples" uses them first; the dialog mock-up uses them where
+    nothing sets a key; Play starts with them in memory (logged), since it can't run the Java.
+- **Visuals: a form for every layer setting** (milestone 4). The inspector shows the layer's own
+  settings first: an image layer's image and animation; a text layer's text (memory tokens and
+  formats explained), font and size, bold, align, colour, shadow, outline and who draws it; a visual
+  inside: the visual and one field per arg it reads (args it no longer reads are flagged); a bar or
+  icon row: value, max, shape (and radius), fill direction, gap, fill colour, second colour (along
+  or by value), fill and empty images, empty colour, border. Then Place and Look, then for every
+  layer **Shows when** (key, is set / is not set / == != < > <= >=, value), **Changes** (fade, flip,
+  slide, none; seconds; delay as a number, key or arg; slide's from) and **Reactions** (shake,
+  flash, bump, pop, enter; the key to watch, at first, seconds, amount, from, delay). Key fields
+  suggest the keys the mod's visuals read and its scenarios set. The JSON box stays, folded.
+- **Visuals: Image sets** have their own list and editor on the Visuals page: name, notes, one row
+  per image (key, a thumbnail, the reference), a filter, + image, "Add the crops of an original"
+  (a card sheet cut on Images › Original becomes a deck at once), the keys visuals name that the
+  set lacks, and which visuals use it.
+- Fixed: a crop in any image field also showed a portrait field.
+- Fixed (preview): a layer's `"change": "none"` (the shorthand SagaLib takes) played as a fade.
+- **Visuals page: layers list + inspector + editing in the preview** (milestone 2): the page is now
+  three columns. The layers list (back to front; a type icon each, the depth, drag to reorder, an
+  eye that hides a layer in the preview only; + Image…, Empty, Text, Visual, Bar, Icons; Order by
+  depth). The preview, as large as the column allows, with the preview values under it (Try SF_Layer
+  and SF_Focus folded away). The inspector shows only what is selected: the visual itself (name,
+  format, background, frame, parallax and depth, where it goes, sizes, used by — also by the visuals
+  that show it inside) or one layer (Place, Look, its image and animation; every other setting in
+  "The layer as JSON" until step 4 gives each its form). In the preview a click selects the
+  topmost layer (on nothing: the visual); drag moves it (snapping its edges and middle to the
+  frame's; Alt: no snapping), the corners resize it (shape kept; Shift: free; text: its width),
+  the round handle turns it (near 45° it snaps; Shift: 15° steps). The scene holds still while
+  dragging, and moving a layer no longer restarts the animations. One drag is one undo step.
+- **Format "Free (inside visuals)"** is a pick; a free visual has a Size and no dialog-slot settings
+  (Align, Widen text, Clear text, Where it goes).
+- **Dialog mock-up draws visuals as the Visuals page does**: game fonts, image sets, memory (in play,
+  the session's memory; keys nothing in the editor sets come from the visuals' first scenarios),
+  changes and reactions when the dialog moves on.
+- **Visuals: the preview draws what the game draws** (docs/VISUALS-EDITOR-PLAN.md, milestone 1):
+  text layers in the game's own bitmap fonts (the nearest size, scaled as SagaLib does), rotation
+  and flips, layer borders, image sets and memory in images and texts, show conditions, changes
+  (fade, flip, slide) with their delays, nested visuals with their args, bars and icon rows
+  (shapes, borders, colour / gradient / image fills), and reactions (shake, flash, lunge, pop,
+  enter). It runs on a port of SagaLib's own state (shared/visplay.ts, vislive.ts, gauge.ts).
+- **Visuals: Preview values.** Every memory key (and arg) a visual reads, with where, and inputs for
+  them; sets of values saved as named scenarios on the visual (editor only, never exported).
+  Switching scenario plays the changes and reactions as the game would. Fill samples fills the empty ones.
+- **Nested visuals, bars and icons (SagaLib 1.5.0; data only, no forms yet)**: a visual's layer can
+  show another visual with args, format free, and bar / icon-row layers. Export writes them (fill
+  images that are crops become views); Problems checks unknown nested visuals, loops, nesting deeper
+  than 2, a free visual shown on its own or without a size, bad gauge values and too many icons. A
+  visual used inside another no longer counts as unused. The mock-up doesn't draw them yet.
+- **Visuals show crops**: a visual's picture or a layer (and SF_Layer) can be a crop of one of the
+  mod's originals ("crop" in the picture's kind). Export writes it as a SagaLib 1.5.0 view, a
+  rectangle of the file the crop is built into (or of the game's own file for a game image used where
+  it is: nothing is copied). The mock-up and the preview draw it; renaming a crop carries its visuals
+  along; Problems reports a missing crop.
+- **Images › Crops (of originals)**: every original's crops in one read-only list (thumbnails, original,
+  shape, coloured detail), filterable by original; double-click for a large view with its details
+  (place, sharpness, the file it is built into) and **Open in its original**, which opens the crops
+  editor with that crop selected.
+- **Originals, crops and the files built from them** (docs/IMAGES-PLAN.md): Images › Original opens an
+  original's **crops editor**: crops in the visual formats' shapes (or free), dragged and resized on the
+  picture, with their sharpness (detail against the 819 × 512 target, coloured: green at 1.00 and up,
+  yellow down to vanilla's 480 × 300 illustrations at 0.34, red below), slack and parallax room. The
+  files Export builds from them are shown with their costs side by side (each crop its own file, the
+  suggested grouping, the whole image, your own), as one box around crops or **packed** side by side;
+  moving a crop inside its file needs no rebuild. **Export builds them** into `graphics/sagaforge/`,
+  rebuilds only what changed, and writes **`IMAGE_CREDITS.csv`** (others' images only: each one used in place or copied with
+  permission, with its source, author and note; your own images are left out). **Someone else's images** (vanilla's, another mod's) are used where they are, never copied,
+  not even a part (**+ Use a game image…**; Import… refuses a copy unless "I have permission" is ticked).
+  An original replaced by a file of another size: a warning when every crop still fits, an error when
+  one doesn't. **Optimized packing**: select originals and **Pack estimate…** packs their files together
+  where that saves video memory; **Build: per image / optimized** picks which one Export builds (the
+  per-image files are always kept). A shared file whose crops change falls back to per image, with a
+  warning in Problems until you **Re-optimize**.
+- **Visuals page** (task #97, needs **SagaLib 1.5**): the mod's named pictures for dialog nodes. Formats
+  as decided after the in-game demo (standard, square 300, portrait 2:3 and 5:8, banners 248 and 165,
+  banner 300 marked "little text", column, strip; letterbox dropped for now), `align` and `widenText`;
+  frames (rounded, soft, border with its colour, tint) and fit; pictures from illustrations, the mod's
+  images, `person:`, `item:` and `ship:`. Layers back to front with a depth slider, **Order by depth**,
+  **Fit to the frame** (a full-frame layer is sized by its parallax) and **Check edges** (a
+  background-removal fringe is found and cleaned, also on import); parallax mode and style, blur and
+  depth of field with follow points. Animations, and **a GIF becomes a sprite sheet** on import (the
+  layout with the least texture memory, the GIF's speed). Size advice from the density table (powers of
+  two, memory, the 2 × limit, the format's chosen size). A live preview that moves with the mouse as in
+  game. Export writes `data/sagaforge/visuals/<mod>_visuals.json` and its content.csv row.
+- **Dialog nodes show visuals**: Visual › "A visual (SagaLib)" (`SF_Visual`), and the displays "Visual in
+  the text" (`SF_Show visual`), "Swap a layer of a visual" (`SF_Layer`) and "Move the focus of a visual"
+  (`SF_Focus`). The dialog mock-up, the node preview and Play draw them (banners across the top, layers,
+  animation, parallax). A quest that shows a banner or widened text puts the game's layout back
+  (`SF_Layout default`) before another picture and when it hands the dialog back.
+- **Images: "Visual image (SagaLib)"** kind (`graphics/visuals`, kept at its own size); GIFs can be chosen.
+- Export keeps content.csv rows of SagaLib files written by hand (e.g. a hand-made visuals or menu file).
+- **Images: a viewer** (U55): double-click a picture (or press Space) to see it large, fit or at 100%, and step through with ← / →. It shows the size, file and where the mod uses the image, with **Replace…** (a new picture under the same name, so every use shows it), **Point uses at…** (every use shows another image), **Make a game image…** for originals, Show in folder and Delete. Thumbnails come in three sizes (S / M / L).
+- **Images: Rename…** (U56), in the viewer or for one selected image: the file takes the new name on Save, and every scene, person or icon that uses it follows (an illustration's key too).
+- **Save no longer freezes the window for about a second** when it wrote only plan files (moving a
+  crop, say): it re-reads every installed mod only when it wrote a file that index reads (Save 1.25 s →
+  0.38 s on ImageLabMod).
+- **Ships with SagaLib 1.5.0** (task #88): its fixes include MagicLib bounties under MagicLib 1.5.8 and
+  later (`SF_StartBounty` failed there before) and a new-game crash with "Within / Farther than N
+  light-years" in a scatter. Exported mods still ask only for the SagaLib their features need.
+
 ## 1.3.1 (2026-11-24)
 
 - **Fixed: "At a market of…" never matched in game** (U54, found in game): it used `$market.factionId`,

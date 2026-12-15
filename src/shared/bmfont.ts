@@ -59,6 +59,27 @@ export function measure(f: BMFont, s: string): number {
   return w
 }
 
+/**
+ * Width of a line as the game's LabelAPI.computeTextWidth measures it (and as SagaLib wraps card titles
+ * with it): each glyph's xoffset plus its xadvance, plus kerning (the game's font renderer, read from
+ * fs.common_obf for Saga Forge #99, 2026-12-04). Most letters have xoffset 1, so this is about 1 px a
+ * letter wider than `measure`.
+ */
+export function labelWidth(f: BMFont, s: string): number {
+  let w = 0
+  let prev = -1
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!
+    const g = glyphOf(f, c)
+    if (!g) continue
+    w += g.xoffset
+    if (prev >= 0) w += f.kerning.get(kernKey(prev, c)) ?? 0
+    w += g.xadvance
+    prev = c
+  }
+  return w
+}
+
 /** Positioned glyphs of one line, starting at x = 0. */
 export function layoutLine(f: BMFont, s: string): { g: Glyph; x: number; ch: string }[] {
   const out: { g: Glyph; x: number; ch: string }[] = []

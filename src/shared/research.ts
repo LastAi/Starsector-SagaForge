@@ -28,6 +28,15 @@ export const VOK_TECH_HEADER = ['id', 'name', 'tier', 'timeToResearch', 'reqToRe
 export const VOK_FACTION_HEADER = ['factionId', 'researchStance', 'forbidden_tech', 'db_cash_mult', 'db_rep_mult', 'initResponse', 'dialogSelectOptionName', 'dialogDismayOptionName', 'responseAfter']
 /** The settings.json "graphics" category VoK draws tech icons from (iconId = a key there). */
 export const VOK_ICON_CATEGORY = 'ui_icons_tech_tree'
+/**
+ * VoK 5.0.7's own items (its commodities.csv and special_items.csv). A tech is only read when VoK is on,
+ * which brings these along, so a cost of research_databank is fine even when VoK isn't installed here.
+ */
+export const VOK_ITEMS = [
+  'advanced_components', 'water', 'refined_metal', 'purified_rare_metal', 'research_databank', 'domain_heavy_machinery', 'compound', 'wwlb_cerulean_vapors',
+  'omega_processor', 'turing_engine', 'special_ship_bp', 'aotd_item_bp', 'aotd_shrouded_substrate', 'aotd_tenebrium', 'aotd_shrouded_nanoforge', 'aotd_shrouded_synchrotron',
+  'aotd_tier_four_citadel', 'aotd_atmospheric_driver', 'aotd_shrouded_catalytic_core', 'aotd_tier_four_citadel_hightech', 'aotd_aquaorb'
+] as const
 /** The plan file: {format, techs, factions}. */
 export const RESEARCH_PLAN = 'sagaforge/research.json'
 

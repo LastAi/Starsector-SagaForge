@@ -87,7 +87,7 @@ describe('settings.json "rules" list', () => {
 
   it.skipIf(!fs.existsSync('D:/Starsector_98_5a/starsector-core/data/campaign/rules/askoniaCrisis2.csv'))('reads vanilla 0.98.5a\'s askoniaCrisis2.csv', async () => {
     const install = detectInstall('D:/Starsector_98_5a') as ValidInstall
-    expect(install.gameVersion).toBe('0.98.5a-RC5')
+    expect(install.gameVersion).toMatch(/^0\.98\.5a-RC\d+$/) // the install is updated now and then (RC10 on 2026-12-14)
     const c = await buildIndex(install, { mode: 'workspace', workspaceDir: null, activeModDir: null })
     const core = c.rules.filter((r) => r.sourceId === 'starsector-core')
     const byFile = (f: string) => core.filter((r) => r.file === f).length

@@ -7,6 +7,7 @@
 import type { GameIndex, ProblemRef } from './api'
 import type { ModModel } from './serialize'
 import type { ActionOp, Display, ModsCondition, QNode, QuestPlan, Visual } from './model'
+import type { VisualDef } from './visuals'
 import { effectiveFleet } from './encounters'
 import type { ProjectState } from './project'
 import { CORE_ID, SAGALIB_ID, NEXERELIN_ID, FRAMEWORK_FILE_MODS, addCond, commonConds, effLines, isNone, noConds, originSource, optionalMods, type EffConds } from './modlist'
@@ -17,7 +18,7 @@ import { usesQuestSkip } from './questskip'
 import { achievementsOf, MAGIC_ACHIEVEMENTS_CSV } from './achievements'
 import { researchFactions, researchOf, usesVok, VOK_ID } from './research'
 
-export type RefKind = 'faction' | 'person' | 'entity' | 'system' | 'hull' | 'variant' | 'item' | 'weapon' | 'wing' | 'image' | 'entityType' | 'planetType' | 'file' | 'quest' | 'condition' | 'industry' | 'submarket' | 'hullmod' | 'dropGroup'
+export type RefKind = 'faction' | 'person' | 'entity' | 'system' | 'hull' | 'variant' | 'item' | 'weapon' | 'wing' | 'image' | 'entityType' | 'planetType' | 'file' | 'quest' | 'condition' | 'industry' | 'submarket' | 'hullmod' | 'dropGroup' | 'plugin' | 'visual' | 'imageSet'
 
 /** One reference from the mod's content to an id. */
 export interface Ref { kind: RefKind; id: string; where: string; node?: string; option?: string; gameLoaded?: boolean
@@ -66,6 +67,10 @@ export function sourceLookup(index: GameIndex, m: ModModel, active: string): (ki
   for (const sm of index.submarkets ?? []) add('submarket', sm.id, sm.definedBy)
   for (const h of index.hullmods ?? []) add('hullmod', h.id, h.definedBy)
   for (const d of index.dropGroups ?? []) add('dropGroup', d.group, d.definedBy)
+  // shared plugins (2026-12-14): another Saga Forge mod's described plugins, visuals and image sets
+  for (const d of index.sagaPlugins ?? []) add('plugin', d.className, d.from)
+  for (const v of index.sagaVisuals ?? []) add('visual', v.def.id, v.from)
+  for (const st of index.sagaImageSets ?? []) add('imageSet', st.id, st.from)
   // the mod's own content wins over the index (it may not be saved or exported yet)
   const own = (k: RefKind, id: string) => { let mm = maps.get(k); if (!mm) maps.set(k, (mm = new Map())); mm.set(id, active) }
   for (const f of m.factions) if (f.kind === 'addition') own('faction', f.id)
@@ -78,6 +83,9 @@ export function sourceLookup(index: GameIndex, m: ModModel, active: string): (ki
   for (const i of m.items) own('item', i.id)
   for (const t of m.types?.entities ?? []) own('entityType', t.id)
   for (const t of m.types?.planets ?? []) own('planetType', t.id)
+  // the mod's own visuals and image sets (a plugin class is the mod's when no other mod describes it: not listed here)
+  for (const v of m.visuals ?? []) own('visual', v.id)
+  for (const st of m.imageSets ?? []) own('imageSet', st.id)
   return (kind, id) => (id ? maps.get(kind)?.get(id) ?? null : null)
 }
 
@@ -96,6 +104,8 @@ function visualRefs(v: Visual, where: string, node: string): Ref[] {
     case 'planet': case 'mapMarker': return targetVarOf(v.entity) ? [] : [{ kind: 'entity', id: v.entity, where, node }]
     case 'ship': return [{ kind: 'variant', id: v.variant, where, node }]
     case 'illustration': return [{ kind: 'image', id: `${v.category || 'illustrations'}/${v.key}`, where, node }]
+    // shared plugins: a SagaLib visual (another mod's, shown as it is)
+    case 'visual': return v.visual ? [{ kind: 'visual', id: v.visual, where, node }] : []
     default: return []
   }
 }
@@ -112,6 +122,7 @@ function displayRefs(d: Display, where: string, node: string): Ref[] {
     case 'cargo': case 'cost': return d.items.map((x) => ({ kind: 'item' as const, id: x.item, where, node }))
     case 'skills': return [{ kind: 'person', id: d.person, where, node }]
     case 'image': return [{ kind: 'image', id: `${d.category}/${d.key}`, where, node }]
+    case 'visual': case 'layer': case 'focus': return d.visual ? [{ kind: 'visual', id: d.visual, where, node }] : []
     default: return []
   }
 }
@@ -122,6 +133,8 @@ export function opRefs(op: ActionOp, where: string, node?: string): Ref[] {
     case 'item': return [{ kind: 'item', id: op.item, where, node }]
     case 'placeEntity': case 'removeEntity': return op.entity ? [{ kind: 'entity', id: op.entity, where, node }] : []
     case 'removePerson': return op.person ? [{ kind: 'person', id: op.person, where, node }] : []
+    // shared plugins: another mod's plugin class
+    case 'plugin': return op.className.trim() ? [{ kind: 'plugin', id: op.className.trim(), where, node }] : []
     default: return []
   }
 }
@@ -156,6 +169,7 @@ function nodeRefs(n: QNode): Ref[] {
       ...(n.speaker ? [{ kind: 'person' as const, id: n.speaker, where, node: n.id }] : []),
       ...visualRefs(n.visual, where, n.id), ...n.displays.flatMap((d) => displayRefs(d, where, n.id)), ...lineRefs(n.conditions, where, n.id)
     ]
+    case 'plugin': return n.className.trim() ? [{ kind: 'plugin', id: n.className.trim(), where, node: n.id }] : []
     case 'action': return n.ops.flatMap((o) => opRefs(o, where, n.id))
     case 'wait': return n.mode === 'arrive' && n.entity && !targetVarOf(n.entity) ? [{ kind: 'entity', id: n.entity, where, node: n.id }] : []
     case 'branch': return n.cases.flatMap((c) => lineRefs(c.conditions, where, n.id))
@@ -201,6 +215,7 @@ export function scanItems(m: ModModel): ScanItem[] {
     if (t) { refs.push({ kind: 'faction', id: t.faction, where: `named fleet ${t.id}` }); for (const sh of t.ships) refs.push({ kind: 'variant', id: sh.variant, where: `named fleet ${t.id}` }) }
     if (ef.flagshipCommander) refs.push({ kind: 'person', id: ef.flagshipCommander, where: 'its commander' })
     for (const at of [e.spawn.at, e.spawn.to, e.travelTo]) if (at && !targetVarOf(at)) refs.push({ kind: 'entity', id: at, where: 'where it spawns or goes' })
+    for (const o of [...(e.onDefeated ?? []), ...(e.onAvoided ?? [])]) refs.push(...opRefs(o, 'its outcome actions'))
     out.push({ key: `encounter:${e.id}`, label: `Encounter "${e.name || e.id}"`, ref: { page: 'encounters', id: e.id }, own: e.mods, refs })
   }
   for (const s of m.events ?? []) {
@@ -240,7 +255,33 @@ export function scanItems(m: ModModel): ScanItem[] {
       out.push({ key: `override:${f.id}`, label: `Change to faction "${f.id}"`, ref: { page: 'factions', id: f.id }, refs: [{ kind: 'faction', id: f.id, where: 'the faction it changes' }] })
     }
   }
+  // shared plugins: each visual, with the other mods' visuals it nests and image sets it shows (through
+  // the mod's own visuals inside it too): Export writes its conditions, so SagaLib leaves it out without them
+  for (const v of m.visuals ?? []) if (!v.inactive) out.push({ key: `visual:${v.id}`, label: `Visual "${v.name || v.id}"`, ref: { page: 'visuals', id: v.id }, refs: sharedVisualRefs(m, v) })
   for (const it of m.items) if (it.icon) out.push({ key: `item:${it.id}`, label: `Item "${it.name || it.id}"`, ref: { page: 'items', id: it.id }, refs: [{ kind: 'image', id: it.icon, where: 'its icon', gameLoaded: true }] })
+  return out
+}
+
+/** A visual's nested visuals and image sets (as refs), following the mod's own visuals inside it. */
+function sharedVisualRefs(m: ModModel, v: VisualDef): Ref[] {
+  const out: Ref[] = []
+  const seen = new Set<string>()
+  const walk = (x: VisualDef, depth: number) => {
+    if (seen.has(x.id) || depth > 4) return
+    seen.add(x.id)
+    const looks = [x, ...(x.layers ?? [])]
+    for (const l of x.layers ?? []) {
+      if (!l.visual) continue
+      out.push({ kind: 'visual', id: l.visual, where: `layer ${l.id || '?'}` })
+      const inner = (m.visuals ?? []).find((y) => y.id === l.visual)
+      if (inner) walk(inner, depth + 1)
+    }
+    for (const l of looks) for (const r of [l.image, ...(l.images ?? []), (l as { fillImage?: string }).fillImage, (l as { emptyImage?: string }).emptyImage]) {
+      const set = /^set:([^/]+)/.exec(r?.trim() ?? '')?.[1]
+      if (set) out.push({ kind: 'imageSet', id: set, where: `image set ${set}` })
+    }
+  }
+  walk(v, 0)
   return out
 }
 

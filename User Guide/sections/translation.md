@@ -32,6 +32,12 @@ systems, markets and fleets, item names and descriptions, descriptions of places
 faction names, phrases, the news of world events, and progress events with their stages. Ids,
 file names and anything the player never sees stay as they are.
 
+Mods with SagaLib 1.5 content have more: their [menus](menus.md) (title, text, currency name, offers,
+pages and the menu's button texts; a translatable mod writes every button text for the translator,
+changed or not) and their card sets ([Quests › Cards](quests.md#cards): titles, lines, details, lock
+reasons, the reveal's lines, the deck's titles). A translated card title is measured at its card's
+width in the game's title font: the Translation page flags one too long for its room.
+
 For the dialog to be translatable, the original mod must be exported with **Translatable texts**
 on (the default) for SagaLib 1.2 or later. An older export can still have its names, journal texts
 and phrases translated, but not its dialog, until its author exports it again (see

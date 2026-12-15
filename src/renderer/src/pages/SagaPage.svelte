@@ -6,6 +6,7 @@
   import { project } from '../state/project.svelte'
   import { problems } from '../state/problems.svelte'
   import { buildRegistry, flagProblems, renameFlag, suggest } from '../../../shared/flags'
+  import { listedMod, sharedPlugins } from '../state/shared.svelte'
   import { handRules } from '../../../shared/export/blocks'
   import { uniqueId, slug } from '../../../shared/quest'
   import type { TestProfile, Phrase } from '../../../shared/model'
@@ -24,6 +25,7 @@
   import ResearchPanel from '../saga/ResearchPanel.svelte'
   import { VOK_ID } from '../../../shared/research'
   import QuestSkipPanel from '../saga/QuestSkipPanel.svelte'
+  import PluginsPanel from '../saga/PluginsPanel.svelte'
   import { nexListed, useOf } from '../../../shared/modlist'
   import { MAGICLIB_ID } from '../../../shared/achievements'
   import IdInput from '../ui/IdInput.svelte'
@@ -33,7 +35,7 @@
   import { inactiveQuests } from '../../../shared/inactive'
 
   // screenshot mode: "saga::<tab>"
-  let tab = $state<'board' | 'timeline' | 'flags' | 'profiles' | 'phrases' | 'pools' | 'scatter' | 'events' | 'progress' | 'mods' | 'settings' | 'achievements' | 'questskip' | 'research'>(((app.smoke ? app.smokeArg : null) ?? app.selected.sagaTab ?? 'board') as 'board')
+  let tab = $state<'board' | 'timeline' | 'flags' | 'profiles' | 'phrases' | 'pools' | 'scatter' | 'events' | 'progress' | 'mods' | 'settings' | 'achievements' | 'questskip' | 'research' | 'plugins'>(((app.smoke ? app.smokeArg : null) ?? app.selected.sagaTab ?? 'board') as 'board')
   $effect(() => { app.selected.sagaTab = tab })
   // #60: the header pill and Problems open Saga › Mods while this page is open
   $effect(() => { const want = app.selected.sagaOpen; if (want) { tab = want as typeof tab; app.selected.sagaOpen = null } })
@@ -43,7 +45,7 @@
     if (key) app.selected[key] = app.selected.saga
   }
   const m = $derived(project.m)
-  const reg = $derived(m && project.loaded ? buildRegistry(m, handRules(project.loaded.files['data/campaign/rules.csv']?.text, project.loaded.sourceId), app.rules?.filter((r) => r.sourceId !== project.loaded?.sourceId) ?? []) : new Map())
+  const reg = $derived(m && project.loaded ? buildRegistry(m, handRules(project.loaded.files['data/campaign/rules.csv']?.text, project.loaded.sourceId), app.rules?.filter((r) => r.sourceId !== project.loaded?.sourceId) ?? [], [], sharedPlugins()) : new Map())
   const flagProbs = $derived(m ? flagProblems(reg, m.project.prefix) : [])
 
   // ---- board
@@ -169,6 +171,7 @@
       <button class:on={tab === 'events'} onclick={() => (tab = 'events')} title="World events: things that happen without the player">Events ({m?.events?.length ?? 0})</button>
       <button class:on={tab === 'progress'} onclick={() => (tab = 'progress')} title="Progress events: the mod's own event bars">Progress ({m?.progress?.length ?? 0})</button>
       <button class:on={tab === 'mods'} onclick={() => (tab = 'mods')} title="The other mods this mod has content for: required, optional, incompatible">Mods ({m?.project.mods?.length ?? 0})</button>
+      <button class:on={tab === 'plugins'} onclick={() => (tab = 'plugins')} title="The mod's plugin classes described once: their args, results and the memory they write; and the plugins of the mods in Saga › Mods">Plugins ({(m?.plugins?.length ?? 0) + sharedPlugins().filter((d) => listedMod(d.from) && !m?.plugins?.some((p) => p.className === d.className)).length})</button>
       <button class:on={tab === 'settings'} onclick={() => (tab = 'settings')} title="The mod's settings page in LunaLib's menu: options players change, read by quests and conditions">Settings ({m?.project.settings?.length ?? 0})</button>
       <!-- #65: mod-specific tools, shown when the mod lists the mod (Saga › Mods) or already uses them (PLAN.md §10.1) -->
       {#if m && (['required', 'optional'].includes(useOf(m.project, MAGICLIB_ID)) || m.project.achievements?.length || tab === 'achievements')}<button class:on={tab === 'achievements'} onclick={() => (tab = 'achievements')} title="MagicLib achievements: quest endings unlock them (MagicLib's list, shared by every save)">Achievements ({m.project.achievements?.length ?? 0})</button>{/if}
@@ -302,7 +305,7 @@
             </Field>
             <Field label="Reputation" ref="general-rep-levels" help="Faction and relation from -1 to 1 (0.5 = Welcoming…). Others are left as they are.">
               <div>{#each Object.entries(prof.player.rep ?? {}) as [f, r] (f)}<div class="row"><span class="mono">{f}</span><input type="number" step="0.05" min="-1" max="1" value={r} onchange={(e) => { const v = Number(e.currentTarget.value); edProf((p) => { p.player.rep![f] = v }) }} /><button class="mini" onclick={() => edProf((p) => { delete p.player.rep![f] })}>✕</button></div>{/each}
-                <IdInput value="" options={factions} placeholder="+ faction" clearOnCommit onCommit={(v) => { if (v) edProf((p) => { (p.player.rep ??= {})[v] = 0.5 }) }} /></div>
+                <IdInput value="" options={factions} placeholder="+ faction" clearOnCommit onCommit={(v) => { if (v) edProf((p) => { ((p.player.rep ??= {}), p.player.rep)[v] = 0.5 }) }} /></div>
             </Field>
             <Field label="Cargo" help="Items put in the player's cargo, with quantities.">
               <div>{#each prof.player.cargo ?? [] as c, i (i)}<div class="row"><span class="mono">{c.item}</span><input type="number" value={c.qty} onchange={(e) => { const v = Number(e.currentTarget.value); edProf((p) => { p.player.cargo![i].qty = v }) }} /><button class="mini" onclick={() => edProf((p) => { p.player.cargo!.splice(i, 1) })}>✕</button></div>{/each}
@@ -329,6 +332,8 @@
     <AchievementsPanel />
   {:else if tab === 'questskip'}
     <QuestSkipPanel />
+  {:else if tab === 'plugins'}
+    <PluginsPanel />
   {:else if tab === 'research'}
     <ResearchPanel />
   {:else if tab === 'phrases'}

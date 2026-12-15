@@ -4,7 +4,8 @@
  * Checks: read but never set ("did you mean"), set but never read, set with different types.
  */
 import type { Problem } from './api'
-import { eventRules } from './export/events'
+import { eventOpLines, eventRules } from './export/events'
+import { globalKey, MENU_TAKEN, pageIdOf, pageKey, takenKey } from './menus'
 import { progressRules } from './export/progress'
 import { encounterOutcomeRules, encounterStateKey, fleetDefeatsKey } from './export/encounteroutcomes'
 import type { ModModel } from './serialize'
@@ -15,7 +16,9 @@ import { prereqConditions } from './export/questrules'
 import { targetKeys } from './targets'
 import { defaultOf, settingKey, TYPE_LABEL, valueSettings } from './settings'
 import { unlockFlag } from './research'
-import { callResultKey, parsePluginCall } from './plugins'
+import { allPluginDefs, callResultKey, parsePluginCall, pluginDefOf, type SharedPluginDef } from './plugins'
+import { keysRead } from './vislive'
+import { revealMemory } from './cards'
 
 export interface FlagUse { where: string; quest?: string; node?: string; detail: string }
 export interface FlagEntry {
@@ -39,7 +42,9 @@ function typeOf(v: string): 'bool' | 'number' | 'string' {
   return 'string'
 }
 
-export function buildRegistry(m: ModModel, handRules: RuleRow[], externalRules: RuleRow[] = [], otherQuests: { id: string; definedBy: string }[] = []): Map<string, FlagEntry> {
+export function buildRegistry(m: ModModel, handRules: RuleRow[], externalRules: RuleRow[] = [], otherQuests: { id: string; definedBy: string }[] = [], sharedPlugins: SharedPluginDef[] = []): Map<string, FlagEntry> {
+  // shared plugins: other mods' described plugins write keys too
+  const pluginDefs = allPluginDefs(m.plugins, sharedPlugins)
   const reg = new Map<string, FlagEntry>()
   const entry = (key: string): FlagEntry => {
     let e = reg.get(key)
@@ -68,6 +73,12 @@ export function buildRegistry(m: ModModel, handRules: RuleRow[], externalRules: 
         e.setBy.push({ ...use, detail: s.raw })
         if (s.kind === 'set' && !s.value.startsWith('$')) e.types.add(typeOf(s.value))
         if (s.kind === 'incr') e.types.add('number')
+      } else if (s.kind === 'command' && s.name === 'SF_Add' && s.args[0] && !SKIP.test(s.args[0])) {
+        // #97 (SagaLib 1.5): add with limits; its amount and limits may read keys
+        const e = entry(s.args[0])
+        e.setBy.push({ ...use, detail: s.raw })
+        e.types.add('number')
+        for (const a of s.args.slice(1)) if (a.startsWith('$') && !SKIP.test(a)) entry(a).readBy.push({ ...use, detail: s.raw })
       } else if (s.kind === 'command' && (s.name === 'SF_Step' || s.name === 'SF_Start' || s.name === 'SF_End')) {
         // SF_Step also starts the quest (its state) when it isn't running yet
         if (s.name === 'SF_Step') entry(`$global.${s.args[0]}_step`).setBy.push({ ...use, detail: s.raw })
@@ -84,6 +95,14 @@ export function buildRegistry(m: ModModel, handRules: RuleRow[], externalRules: 
           e.setBy.push({ ...use, detail: `${s.raw} (set by SagaLib to what the plugin ${call.className} returns; unset for no result or a failure)` })
           // generated: an Action's plugin result nothing reads is no problem
           e.generated = true
+          // #97: the keys the class writes, as described on Saga › Plugins
+          for (const k of pluginDefOf(pluginDefs, call.className)?.writes ?? []) {
+            if (!k.key.trim() || SKIP.test(k.key.trim())) continue
+            const w = entry(k.key.trim())
+            const sd = pluginDefOf(pluginDefs, call.className) as { fromName?: string } | undefined
+            w.setBy.push({ ...use, detail: `written by the plugin ${call.className} (${sd?.fromName ? `described by ${sd.fromName}` : 'Saga › Plugins'})` })
+            if (k.type) w.types.add(k.type)
+          }
         }
       }
     }
@@ -169,6 +188,33 @@ export function buildRegistry(m: ModModel, handRules: RuleRow[], externalRules: 
   for (const r of encounterOutcomeRules(m.encounters, 'plan', undefined, true)) scanRow(r, { where: `encounter ${r.id.replace(/_(defeated|avoided)$/, '')}: when ${/_defeated$/.test(r.id) ? 'defeated' : 'avoided'}` })
   for (const e of m.encounters) reg.get(encounterStateKey(e.id))?.setBy.push({ where: `encounter ${e.name || e.id}`, detail: 'set by SagaLib: spawned, defeated or avoided' })
   for (const t of m.fleets?.templates ?? []) reg.get(fleetDefeatsKey(t.id))?.setBy.push({ where: `named fleet ${t.name || t.id}`, detail: 'set by SagaLib: +1 each time it is beaten' })
+  // #100: menus: a page's first-read steps set keys (as world events' do); SagaLib keeps each page's and offer's
+  // memory, and sets the visit's count when a menu closes (only listed when read)
+  for (const md of m.menus ?? []) {
+    if (md.inactive) continue
+    md.pages.forEach((pg, i) => {
+      const at = `menu ${md.title || md.id}, page ${i + 1}`
+      if (pg.read?.length) scanRow({ id: '', trigger: '', conditions: '', script: pg.read.flatMap((op) => eventOpLines(op)).join('\n'), text: '', options: '', notes: '', sourceId: '', file: '', line: 0 }, { where: `${at} (when first read)` })
+      reg.get(pageKey(md.id, pageIdOf(md, i), 'read'))?.setBy.push({ where: at, detail: 'set by SagaLib: true once the page was read (its steps ran)' })
+      reg.get(pageKey(md.id, pageIdOf(md, i), 'gift'))?.setBy.push({ where: at, detail: "set by SagaLib: true once the page's gift was taken" })
+    })
+    for (const o of md.offers) reg.get(takenKey(md.id, o.id))?.setBy.push({ where: `menu ${md.title || md.id}`, detail: `set by SagaLib: how often "${o.name || o.id}" was taken` })
+    if (md.currency?.kind === 'variable' && md.currency.id) reg.get(globalKey(md.currency.id))?.setBy.push({ where: `menu ${md.title || md.id}`, detail: 'changed by SagaLib when offers are paid or redeemed (the menu\'s currency)' })
+  }
+  if ((m.menus ?? []).length) reg.get(MENU_TAKEN)?.setBy.push({ where: 'menus', detail: 'set by SagaLib when a menu closes: offers taken (and page gifts) that visit, for that step only' })
+  // #99: a face-down card dialog's reveal: SagaLib writes <memory>_value, _title and _result when a card is turned (only listed when read)
+  for (const q of m.quests) for (const n of q.nodes) {
+    if (n.type !== 'dialog' || !n.cards?.reveal) continue
+    const mem = revealMemory(q, n)
+    for (const [suf, what] of [['value', "the turned card's value"], ['title', 'its title'], ['result', 'win, tie or lose against the other face-down cards']] as const)
+      reg.get(`${mem}_${suf}`)?.setBy.push({ where: `${q.title || q.id} › ${n.title || n.id}`, detail: `set by SagaLib when a face-down card is picked: ${what}` })
+  }
+  // #97: what the mod's visuals read ($global keys; a plugin usually writes them: Saga › Plugins says so)
+  const findV = (id: string) => m.visuals?.find((x) => x.id === id)
+  for (const v of m.visuals ?? []) {
+    if (v.inactive) continue
+    for (const k of keysRead(v, findV)) if (!k.arg && k.key.startsWith('$global.') && !SKIP.test(k.key)) entry(k.key).readBy.push({ where: `visual ${v.name || v.id}`, detail: k.where.join(', ') })
+  }
   // SagaLib's own keys (Phase 7e: decivilised colonies, scatter; pools; days): set by the library at runtime
   for (const e of reg.values()) if (!e.setBy.length && e.key.startsWith('$global.sagaforge_')) e.external = 'SagaLib'
   // keys set by vanilla or other mods

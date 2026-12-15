@@ -10,12 +10,13 @@
  * ShowMapMarker titles stay as they are (the game doesn't fill tokens there).
  */
 import type { RuleRow } from '../rules/types'
-import { textVariants } from '../rules/parse'
+import { textVariants, unescapeArg } from '../rules/parse'
 import { textToken } from '../textkeys'
 
 export type RuleStrings = Record<string, Record<string, string>>
 
-const QUOTED = /"([^"]*)"/g
+/** A quoted parameter; #98: with the game's backslash escapes (\" inside AddText). */
+const QUOTED = /"((?:[^"\\]|\\.)*)"/g
 
 /** The rows with their texts replaced by tokens, and the texts by rule id and part. */
 export function tokenizeRules(rows: RuleRow[]): { rows: RuleRow[]; strings: RuleStrings } {
@@ -44,12 +45,15 @@ export function tokenizeRules(rows: RuleRow[]): { rows: RuleRow[]; strings: Rule
     const script = r.script.split(/\r?\n/).map((line) => {
       const t = line.trim()
       const cmd = t.split(/\s+/)[0]
-      const quoted = (fn: (i: number, s: string) => string) => { let i = 0; return line.replace(QUOTED, (_m, s: string) => `"${fn(i++, s)}"`) }
+      const quoted = (fn: (i: number, s: string) => string) => { let i = 0; return line.replace(QUOTED, (_m, s: string) => { const t = unescapeArg(s); const r = fn(i++, t); return r === t ? `"${s}"` : `"${r}"` }) }
       switch (cmd) {
         case 'AddText': case 'AddTextSmall':
           return quoted((i, s) => (i === 0 && s.trim() ? tok(`a${++a}`, s) : s))
         case 'SF_Show':
           return t.split(/\s+/)[1] === 'heading' ? quoted((i, s) => (i === 0 && s.trim() ? tok(`a${++a}`, s) : s)) : line
+        // #98: a slider's label (vanilla AddSelector fills tokens in it with the firing rule's id)
+        case 'AddSelector':
+          return quoted((i, s) => (i === 0 && s.trim() ? tok(`a${++a}`, s) : s))
         case 'SetTextHighlights':
           return quoted((_i, s) => (s.trim() ? tok(`h${++h}`, s) : s))
         case 'SetTooltip': {
@@ -82,11 +86,11 @@ export function tokenizeRules(rows: RuleRow[]): { rows: RuleRow[]; strings: Rule
  * fills them in game. Tokens without a text are left as they are.
  */
 export function detokenizeRows<T extends RuleRow>(rows: T[], strings: RuleStrings): T[] {
-  const fill = (s: string, id: string) => {
+  const fill = (s: string, id: string, esc = false) => {
     const parts = strings[id]
     if (!parts || !s.includes('$sft-')) return s
-    for (const [part, text] of Object.entries(parts)) s = s.split(textToken(id, part)).join(text)
+    for (const [part, text] of Object.entries(parts)) s = s.split(textToken(id, part)).join(esc ? text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') : text)
     return s
   }
-  return rows.map((r) => (strings[r.id] ? { ...r, text: fill(r.text, r.id), options: fill(r.options, r.id), script: fill(r.script, r.id) } : r))
+  return rows.map((r) => (strings[r.id] ? { ...r, text: fill(r.text, r.id), options: fill(r.options, r.id), script: fill(r.script, r.id, true) } : r))
 }

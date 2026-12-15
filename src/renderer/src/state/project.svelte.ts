@@ -4,9 +4,13 @@
  */
 import { UndoDoc } from '../history.svelte'
 import { modelFromProject, modelToWrites, type ModModel } from '../../../shared/serialize'
+import { withDefaultScenarios } from '../../../shared/visdefaults'
 import type { ProjectState, WriteResult } from '../../../shared/project'
 import { app, cleanError } from './app.svelte'
 import { savedByNewer } from '../../../shared/checks/appversions'
+
+/** Shared plugins: other installed mods' described plugins and visuals (their samples fill new Default scenarios). */
+const sharedOf = (sourceId: string) => ({ plugins: (app.index?.sagaPlugins ?? []).filter((d) => d.from !== sourceId), visuals: (app.index?.sagaVisuals ?? []).filter((v) => v.from !== sourceId) })
 
 class ProjectStore {
   loaded = $state.raw<ProjectState | null>(null)
@@ -29,7 +33,8 @@ class ProjectStore {
     try {
       const p = await window.api.loadProject()
       this.loaded = p
-      this.doc = p ? new UndoDoc<ModModel>(modelFromProject(p)) : null
+      // #97: every visual has its Default preview scenario (made here for older files; saved with the next Save)
+      this.doc = p ? new UndoDoc<ModModel>(withDefaultScenarios(modelFromProject(p), sharedOf(p.sourceId))) : null
       this.deletedFactionFiles = []
       this.pendingCopies = []
     } catch (e) {
@@ -57,6 +62,17 @@ class ProjectStore {
   deleteImages(paths: string[], onDisk: Set<string>): void {
     const drop = new Set(paths)
     this.pendingCopies = [...this.pendingCopies.filter((c) => !drop.has(c.to)), ...paths.filter((p) => onDisk.has(p)).map((to) => ({ to, remove: true }))]
+  }
+  /**
+   * #67 U56: rename an image of the mod on Save: one waiting for Save just gets the new name; one on
+   * disk is copied to the new name, then the old file is removed (backed up), in that order.
+   */
+  renameImage(from: string, to: string, onDisk: Set<string>): void {
+    const pending = this.pendingCopies.find((c) => c.to === from && !c.remove)
+    if (pending) { this.pendingCopies = this.pendingCopies.map((c) => (c === pending ? { ...c, to } : c)); return }
+    if (!onDisk.has(from)) return
+    const dir = (this.loaded?.modDir ?? '').replace(/\\/g, '/')
+    this.pendingCopies = [...this.pendingCopies.filter((c) => c.to !== to && c.to !== from), { from: `${dir}/${from}`, to }, { to: from, remove: true }]
   }
   /** An imported image (cropped, resized, PNG) written on Save; `replace` overwrites a file already in the mod (backed up). */
   addImage(to: string, bytes: Uint8Array, replace = false): string {
@@ -101,7 +117,7 @@ class ProjectStore {
       this.pendingCopies = []
       app.resetGameData()
       // Keep the undo history: the saved model becomes the new clean state.
-      this.doc.markSaved(fresh ? modelFromProject(fresh) : keep)
+      this.doc.markSaved(fresh ? withDefaultScenarios(modelFromProject(fresh), sharedOf(fresh.sourceId)) : keep)
       app.index = await window.api.getIndex()
       app.flash(`Saved ${r.written.length} file${r.written.length === 1 ? '' : 's'}.`)
       return true

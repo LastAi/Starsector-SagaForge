@@ -43,13 +43,15 @@ export interface SourceInfo {
   sagaforge?: boolean
   /** #60: a translation mod (Phase 8c): the id of the mod it translates. */
   translates?: string
+  /** mod_info.json author (shared plugins: credits of images referenced from the mod). */
+  author?: string
 }
 
 export type ProblemLevel = 'error' | 'todo' | 'warning' | 'save' | 'style' | 'info'
 
 /** What a problem points at; clicking it opens this. */
 export interface ProblemRef {
-  page: 'factions' | 'people' | 'items' | 'quests' | 'locations' | 'encounters' | 'fleets' | 'images' | 'dialog' | 'saga' | 'export' | 'index'
+  page: 'factions' | 'people' | 'items' | 'quests' | 'locations' | 'encounters' | 'fleets' | 'images' | 'visuals' | 'menus' | 'dialog' | 'saga' | 'export' | 'index'
   id?: string
   /** Node, option, stage, ... inside the object. */
   sub?: string
@@ -248,6 +250,8 @@ export interface HullInfo extends Origin {
   isSkin: boolean
   /** #67 U34: ship_data.csv tags (blueprint tags such as base_bp). */
   tags?: string[]
+  /** #98: the hull's sprite (.ship spriteName; a skin's own or its base hull's), for pictures of ships in the editor. */
+  sprite?: string
 }
 
 export interface IllustrationInfo extends Origin {
@@ -325,6 +329,12 @@ export interface GameIndex {
   /** #64: other Saga Forge mods' encounters and pools. */
   sagaEncounters?: NamedEntry[]
   sagaPools?: NamedEntry[]
+  /** Shared plugins (2026-12-14): plugins other Saga Forge mods describe (their data/sagaforge/plugins.json). */
+  sagaPlugins?: import('./plugins').SharedPluginDef[]
+  /** Shared plugins: other Saga Forge mods' visuals (their exported visuals files, images as SagaLib reads them). */
+  sagaVisuals?: { def: import('./visuals').VisualDef; from: string; fromName: string }[]
+  /** Shared plugins: other Saga Forge mods' image sets. */
+  sagaImageSets?: (import('./visuals').ImageSetDef & { from: string; fromName: string })[]
   /** #64: the imported sector snapshot ("seen in game"), if any. */
   snapshot?: SnapshotInfo | null
   /** #77: AoTD Vaults of Knowledge techs of every source's aotd_tech_options.csv (merged by id), for prerequisites and grants. */
@@ -496,6 +506,14 @@ export interface EditorApi {
   writeFiles(req: WriteRequest): Promise<WriteResult>
   /** Run Check mod's file checks that need the disk (images exist, etc.). */
   filesExist(paths: string[]): Promise<Record<string, boolean>>
+  /** Images plan: whose image a file is (vanilla or another mod than the active one), or null (the author's own). */
+  imageOwner(absPath: string): Promise<{ sourceId: string; name: string; author: string; core: boolean; gamePath: string } | null>
+  /** Images plan: a game source's author (vanilla: Fractal Softworks; a mod: its mod_info.json author). */
+  sourceAuthor(sourceId: string): Promise<string>
+  /** Images plan: the PNGs in the active mod's graphics/sagaforge, with their build stamp (null: made by hand). */
+  listBuiltImages(): Promise<{ path: string; stamp: string | null }[]>
+  /** Images plan: build these batch files from the mod's originals (bytes, or an error each). Writes nothing. */
+  buildImages(jobs: import('./originals').BuildJob[]): Promise<{ path: string; bytes?: Uint8Array; error?: string }[]>
   setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K] | null): Promise<AppSettings>
   ext<T = unknown>(extensionId: string, method: string, arg?: unknown): Promise<T>
   createMod(mod: { id: string; name: string }): Promise<GameIndex>

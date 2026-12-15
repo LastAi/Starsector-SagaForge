@@ -67,3 +67,24 @@ describe('#77 SagaLib\'s VoK bridge is optional', () => {
     expect([...new Set(deps.map((l) => l.trim().split(/\s+/)[0]))]).toEqual(['lastai.sagalib.bridge.vok.VokBridge'])
   }, 300_000)
 })
+
+/**
+ * Task #88: MagicLib 1.5.8 changed ActiveBounty.acceptBounty (core/BountyAccept calls either form), and
+ * 1.6.x ships no MagicLib-Kotlin.jar. With several MagicLib copies installed, the bridge builds against
+ * the newest folder and takes that entry's other MagicLib jars from the same folder.
+ */
+const MAGICLIB_DIRS = realDir ? fs.readdirSync(path.join(realDir, 'mods')).filter((d) => /^MagicLib/i.test(d) && fs.existsSync(path.join(realDir!, 'mods', d, 'jars', 'MagicLib.jar'))) : []
+const NEWEST_MAGICLIB = [...MAGICLIB_DIRS].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop()
+
+describe('#88 SagaLib\'s MagicLib bridge builds against the newest MagicLib', () => {
+  it.skipIf(!can || !NEWEST_MAGICLIB)('says "built magiclib (against <newest MagicLib folder>)" and the jar has BountyAccept', () => {
+    const { log, jar } = build('magiclib', path.join(realDir!, 'mods'))
+    expect(log).toContain(`built magiclib (against ${NEWEST_MAGICLIB})`)
+    const cls = jarClasses(jar)
+    expect(cls).toContain('lastai/sagalib/bridge/magiclib/MagicLibBridge.class')
+    expect(cls).toContain('lastai/sagalib/core/BountyAccept.class')
+    const deps = fs.readFileSync(path.join(path.dirname(jar), 'build', 'jdeps.txt'), 'utf8').split('\n').filter((l) => /^\s*lastai\.sagalib\.core\.BountyAccept\s+->/.test(l))
+    expect(deps.length).toBeGreaterThan(0)
+    expect(deps.some((l) => /org\.magiclib|com\.fs\./.test(l))).toBe(false)
+  }, 300_000)
+})
